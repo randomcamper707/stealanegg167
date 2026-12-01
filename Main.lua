@@ -8387,11 +8387,61 @@ for row=0,1 do
         rim.Thickness=1
     end
 end
-local shopTitle=label(giftHead,'Shop',UDim2.fromOffset(16,4),UDim2.fromOffset(110,42),28)
-shopTitle.Font=Enum.Font.GothamBlack
-shopTitle.ZIndex=2
-local previewLabel=label(giftHead,'Preview only',UDim2.fromOffset(128,9),UDim2.fromOffset(110,32),12)
-previewLabel.ZIndex=2
+local giftLogo=Instance.new('ImageLabel')
+giftLogo.Name='StealAnEggLogo'
+giftLogo.AnchorPoint=Vector2.new(0,.5)
+giftLogo.Position=UDim2.new(0,14,.5,0)
+giftLogo.Size=UDim2.fromOffset(120,50)
+giftLogo.BackgroundTransparency=1
+giftLogo.ScaleType=Enum.ScaleType.Fit
+giftLogo.Parent=giftHead
+giftLogo.ZIndex=2
+local giftLogoShadow=Instance.new('ImageLabel')
+giftLogoShadow.Name='LogoShadow'
+giftLogoShadow.AnchorPoint=giftLogo.AnchorPoint
+giftLogoShadow.Position=UDim2.new(0,15,.5,1)
+giftLogoShadow.Size=giftLogo.Size
+giftLogoShadow.BackgroundTransparency=1
+giftLogoShadow.ImageColor3=Color3.new(0,0,0)
+giftLogoShadow.ImageTransparency=.78
+giftLogoShadow.ScaleType=Enum.ScaleType.Fit
+giftLogoShadow.ZIndex=1
+giftLogoShadow.Parent=giftHead
+giftLogo:GetPropertyChangedSignal('Image'):Connect(function()
+    giftLogoShadow.Image=giftLogo.Image
+end)
+-- Keep the original logo at full brightness; a separate light streak adds shine.
+giftLogo.ImageColor3=Color3.new(1,1,1)
+giftLogo.ImageTransparency=0
+local giftLogoHighlight=Instance.new('Frame')
+giftLogoHighlight.Name='LogoShimmer'
+giftLogoHighlight.Size=UDim2.fromScale(1,1)
+giftLogoHighlight.BackgroundColor3=Color3.new(1,1,1)
+giftLogoHighlight.BackgroundTransparency=.6
+giftLogoHighlight.BorderSizePixel=0
+giftLogoHighlight.Active=false
+giftLogoHighlight.ZIndex=3
+giftLogoHighlight.Parent=giftLogo
+local giftLogoShine=Instance.new('UIGradient')
+giftLogoShine.Rotation=18
+giftLogoShine.Offset=Vector2.new(-1.2,0)
+giftLogoShine.Transparency=NumberSequence.new({
+    NumberSequenceKeypoint.new(0,1),
+    NumberSequenceKeypoint.new(.36,1),
+    NumberSequenceKeypoint.new(.5,.05),
+    NumberSequenceKeypoint.new(.64,1),
+    NumberSequenceKeypoint.new(1,1)
+})
+giftLogoShine.Parent=giftLogoHighlight
+local giftLogoShineTween=game:GetService('TweenService'):Create(
+    giftLogoShine,TweenInfo.new(1.15,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,-1,false,1.8),
+    {Offset=Vector2.new(1.2,0)}
+)
+local function updateGiftLogoMotion()
+    if giftWin.Visible then giftLogoShineTween:Play() else giftLogoShineTween:Pause() end
+end
+giftWin:GetPropertyChangedSignal('Visible'):Connect(updateGiftLogoMotion)
+giftGui.Destroying:Connect(function() giftLogoShineTween:Cancel() end)
 local giftDragHandle=Instance.new('TextButton')
 giftDragHandle.Name='DragHeader'
 giftDragHandle.BackgroundTransparency=1
@@ -8521,25 +8571,34 @@ giftList.BackgroundColor3=C.card
 giftList.BorderSizePixel=0
 giftList.ScrollBarThickness=5
 giftList.ScrollBarImageColor3=C.g
+giftList.ScrollingDirection=Enum.ScrollingDirection.Y
 giftList.CanvasSize=UDim2.fromOffset(0,0)
 giftList.Parent=giftWin
 corner(giftList,10)
 stroke(giftList,.5)
 local giftGrid=Instance.new('UIGridLayout')
-giftGrid.CellSize=UDim2.new(1/3,-12,0,125)
+local giftColumns=3
+local giftRowHeight=125
+local giftRowGap=6
+giftGrid.CellSize=UDim2.new(1/giftColumns,-12,0,giftRowHeight)
 giftGrid.FillDirection=Enum.FillDirection.Horizontal
-giftGrid.FillDirectionMaxCells=3
-giftGrid.CellPadding=UDim2.fromOffset(8,6)
+giftGrid.FillDirectionMaxCells=giftColumns
+giftGrid.CellPadding=UDim2.fromOffset(8,giftRowGap)
 giftGrid.SortOrder=Enum.SortOrder.LayoutOrder
 giftGrid.Parent=giftList
 local giftPadding=Instance.new('UIPadding')
 giftPadding.PaddingTop=UDim.new(0,6)
 giftPadding.PaddingLeft=UDim.new(0,8)
 giftPadding.PaddingRight=UDim.new(0,8)
+giftPadding.PaddingBottom=UDim.new(0,10)
 giftPadding.Parent=giftList
-giftGrid:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
-    giftList.CanvasSize=UDim2.fromOffset(0,giftGrid.AbsoluteContentSize.Y+16)
-end)
+
+local function resizeGiftCatalog(cardCount)
+    local rows=math.ceil(cardCount/giftColumns)
+    local height=rows*giftRowHeight+math.max(0,rows-1)*giftRowGap
+    giftList.CanvasSize=UDim2.fromOffset(0,height+giftPadding.PaddingTop.Offset+giftPadding.PaddingBottom.Offset)
+    giftList.CanvasPosition=Vector2.zero
+end
 local giftStatus=label(giftWin,'Select an item to begin',UDim2.new(0,14,1,-25),UDim2.new(1,-28,0,20),12,C.m)
 giftStatus.TextWrapped=true
 giftStatus.TextYAlignment=Enum.TextYAlignment.Center
@@ -8637,7 +8696,7 @@ giftDetailName.TextYAlignment=Enum.TextYAlignment.Center
 giftDetailMeta=label(giftDetail,'Divine',UDim2.fromOffset(192,112),UDim2.fromOffset(280,16),11,C.m)
 giftDetailMeta.Visible=false
 giftDetailMeta.TextXAlignment=Enum.TextXAlignment.Center
-local giftUsernameLabel=label(giftDetail,'Username',UDim2.fromOffset(24,137),UDim2.fromOffset(430,26),22)
+local giftUsernameLabel=label(giftDetail,'Roblox username',UDim2.fromOffset(24,137),UDim2.fromOffset(430,26),22)
 giftUsernameLabel.TextXAlignment=Enum.TextXAlignment.Left
 local giftRecipientInput=Instance.new('TextBox')
 giftRecipientInput.Position=UDim2.fromOffset(64,207)
@@ -8645,7 +8704,7 @@ giftRecipientInput.Size=UDim2.fromOffset(418,42)
 giftRecipientInput.BackgroundTransparency=1
 giftRecipientInput.BorderSizePixel=0
 giftRecipientInput.Text=''
-giftRecipientInput.PlaceholderText='Username'
+giftRecipientInput.PlaceholderText='Roblox username'
 giftRecipientInput.PlaceholderColor3=Color3.fromRGB(129,152,183)
 giftRecipientInput.TextColor3=C.w
 giftRecipientInput.Font=Enum.Font.GothamBold
@@ -8730,63 +8789,63 @@ local giftSpinnerTween=game:GetService('TweenService'):Create(giftSpinner,TweenI
 local giftSearchingTitle=label(giftSearching,'Searching...',UDim2.fromOffset(20,140),UDim2.new(1,-40,0,26),16)
 giftSearchingTitle.TextXAlignment=Enum.TextXAlignment.Center
 giftSearchingTitle.Font=Enum.Font.GothamBold
-local giftSearchingHint=label(giftSearching,'Looking for this user',UDim2.fromOffset(20,171),UDim2.new(1,-40,0,20),12,C.m)
+local giftSearchingHint=label(giftSearching,'Looking up this Roblox player',UDim2.fromOffset(20,171),UDim2.new(1,-40,0,20),12,C.m)
 giftSearchingHint.TextXAlignment=Enum.TextXAlignment.Center
 local giftSearchCancel=button(giftSearching,'CANCEL SEARCH',UDim2.fromOffset(186,220),UDim2.fromOffset(148,30))
-giftSearchCancel.TextSize=14
+giftSearchCancel.TextSize=12
 giftButtonPaint(giftSearchCancel,'secondary')
 
 local giftFound=giftStepFrame('PlayerFoundPage')
-giftFound.Size=UDim2.fromOffset(480,304)
-local giftFoundTitle=label(giftFound,'Player Found',UDim2.fromOffset(16,112),UDim2.new(1,-32,0,25),22)
+giftFound.Size=UDim2.fromOffset(666,304)
+local giftFoundTitle=label(giftFound,'PLAYER FOUND',UDim2.fromOffset(16,10),UDim2.new(1,-32,0,28),24)
 giftFoundTitle.TextXAlignment=Enum.TextXAlignment.Center
 local giftRecipientAvatar=Instance.new('ImageLabel')
 giftRecipientAvatar.AnchorPoint=Vector2.new(.5,0)
-giftRecipientAvatar.Position=UDim2.new(.5,0,0,10)
-giftRecipientAvatar.Size=UDim2.fromOffset(94,100)
+giftRecipientAvatar.Position=UDim2.fromOffset(120,42)
+giftRecipientAvatar.Size=UDim2.fromOffset(164,164)
 giftRecipientAvatar.BackgroundColor3=Color3.fromRGB(234,239,243)
 giftRecipientAvatar.ScaleType=Enum.ScaleType.Fit
 giftRecipientAvatar.Parent=giftFound
-corner(giftRecipientAvatar,14)
+corner(giftRecipientAvatar,82)
 local giftAvatarRim=stroke(giftRecipientAvatar)
-giftAvatarRim.Color=C.border
-giftAvatarRim.Thickness=2
+giftAvatarRim.Color=Color3.new(1,1,1)
+giftAvatarRim.Thickness=4
 local giftFoundDisplayName=label(giftFound,'',UDim2.fromOffset(16,210),UDim2.fromOffset(208,26),23)
 giftFoundDisplayName.TextXAlignment=Enum.TextXAlignment.Center
 giftFoundDisplayName.TextTruncate=Enum.TextTruncate.AtEnd
-giftFoundDisplayName.Visible=false
-local giftFoundUsername=label(giftFound,'',UDim2.fromOffset(16,140),UDim2.new(1,-32,0,20),15,C.m)
+local giftFoundUsername=label(giftFound,'',UDim2.fromOffset(16,238),UDim2.fromOffset(208,18),15,C.m)
 giftFoundUsername.TextXAlignment=Enum.TextXAlignment.Center
 local giftFoundSummary=label(giftFound,'',UDim2.fromOffset(20,0),UDim2.new(1,-40,0,18),11,C.m)
 giftFoundSummary.Visible=false
+label(giftFound,'Choose quantity',UDim2.fromOffset(236,64),UDim2.fromOffset(400,26),19).TextXAlignment=Enum.TextXAlignment.Center
 local giftFoundQuantityCards={}
 for count=1,3 do
     local quantity=count
     local choice=Instance.new('TextButton')
     choice.Name='QuantityChoice'..count
-    choice.Position=UDim2.fromOffset(40+(count-1)*136,166)
-    choice.Size=UDim2.fromOffset(128,76)
+    choice.Position=UDim2.fromOffset(236+(count-1)*136,104)
+    choice.Size=UDim2.fromOffset(128,128)
     choice.BorderSizePixel=0
     choice.Text=''
     choice.Parent=giftFound
     corner(choice,12)
     local outline=stroke(choice)
-    outline.Color=C.border
+    outline.Color=Color3.fromRGB(208,215,220)
     local images={}
     for i=1,count do
         local image=Instance.new('ImageLabel')
         image.Name='Item'..i
         image.AnchorPoint=Vector2.new(.5,.5)
-        local spacing=count==1 and 0 or (count==2 and 28 or 21)
-        image.Position=UDim2.new(.5,(i-(count+1)/2)*spacing,0,26)
-        image.Size=UDim2.fromOffset(count==1 and 62 or 43,46)
+        local spacing=count==1 and 0 or (count==2 and 34 or 28)
+        image.Position=UDim2.new(.5,(i-(count+1)/2)*spacing,0,44)
+        image.Size=UDim2.fromOffset(count==1 and 82 or 62,80)
         image.BackgroundTransparency=1
         image.ScaleType=Enum.ScaleType.Fit
         image.ZIndex=choice.ZIndex+2
         image.Parent=choice
         images[i]=image
     end
-    local caption=label(choice,'',UDim2.fromOffset(4,48),UDim2.new(1,-8,0,25),11)
+    local caption=label(choice,'',UDim2.fromOffset(4,86),UDim2.new(1,-8,0,36),11)
     caption.TextXAlignment=Enum.TextXAlignment.Center
     caption.TextWrapped=true
     caption.ZIndex=choice.ZIndex+2
@@ -8804,21 +8863,27 @@ for count=1,3 do
         giftFoundSummary.Text=giftQty..'× '..giftSelected.name
     end)
 end
-local giftPreview=button(giftFound,'Send',UDim2.fromOffset(24,256),UDim2.fromOffset(432,36))
+local giftPreview=button(giftFound,'Send',UDim2.fromOffset(64,264),UDim2.fromOffset(258,30))
 giftPreview.TextSize=20
 giftPreview.TextColor3=Color3.new(1,1,1)
 giftPreview.TextStrokeColor3=Color3.fromRGB(54,123,29)
 giftPreview.TextStrokeTransparency=.6
+local giftFoundBack=button(giftFound,'No, go back',UDim2.fromOffset(344,264),UDim2.fromOffset(258,30))
+giftFoundBack.TextSize=20
+giftGradient(giftFoundBack,Color3.fromRGB(255,112,81),Color3.fromRGB(234,53,22))
+giftFoundBack.TextColor3=Color3.new(1,1,1)
+giftFoundBack:FindFirstChildOfClass('UIStroke').Color=Color3.fromRGB(156,37,14)
+
 -- A gradient on a TextButton also tints its own glyphs. Draw white captions
 -- in a separate layer above the gradient and shimmer so they stay opaque.
-local function giftOpaqueWhiteCaption(target,captionColor)
-    target.TextColor3=captionColor or Color3.new(1,1,1)
+local function giftOpaqueWhiteCaption(target)
+    target.TextColor3=Color3.new(1,1,1)
     target.TextTransparency=1
     local caption=Instance.new('TextLabel')
     caption.Name='OpaqueWhiteCaption'
     caption.BackgroundTransparency=1
     caption.Size=UDim2.fromScale(1,1)
-    caption.TextColor3=captionColor or Color3.new(1,1,1)
+    caption.TextColor3=Color3.new(1,1,1)
     caption.TextTransparency=0
     caption.TextStrokeColor3=C.border
     caption.TextStrokeTransparency=.35
@@ -8836,11 +8901,9 @@ local function giftOpaqueWhiteCaption(target,captionColor)
     target:GetPropertyChangedSignal('Font'):Connect(sync)
     target:GetPropertyChangedSignal('ZIndex'):Connect(sync)
 end
-for _,target in ipairs({giftLookup,giftPreview,giftClose,giftDetailClose,giftAllButton}) do
+for _,target in ipairs({giftLookup,giftPreview,giftFoundBack,giftClose,giftDetailClose,giftAllButton}) do
     giftOpaqueWhiteCaption(target)
 end
-
-giftOpaqueWhiteCaption(giftSearchCancel,C.w)
 
 local giftSent=giftStepFrame('GiftSentPage')
 giftSent.Size=UDim2.fromOffset(666,304)
@@ -9028,6 +9091,7 @@ local function queueGiftImage(target,category,product)
         giftImageWorker=false
     end)
 end
+queueGiftImage(giftLogo,'UI',{imageKey='shop-wordmark'})
 queueGiftImage(giftSentPlane,'UI',{imageKey='send-button-symbol'})
 local function startGiftRain(product)
     stopGiftRain()
@@ -9099,7 +9163,7 @@ local function refreshGiftFoundQuantity()
     local single=giftSelected.category=='Others' or giftSelected.bundle
     for count,card in ipairs(giftFoundQuantityCards) do
         card.button.Visible=not single or count==1
-        card.button.Position=UDim2.fromOffset(single and 176 or 40+(count-1)*136,166)
+        card.button.Position=UDim2.fromOffset(single and 372 or 236+(count-1)*136,104)
         card.caption.Text=single and giftSelected.name or (count..' '..giftSelected.name)
         local selected=count==(single and 1 or giftQty)
         giftGradient(card.button,selected and Color3.fromRGB(244,255,222) or Color3.fromRGB(255,255,255),selected and Color3.fromRGB(218,255,177) or Color3.fromRGB(241,245,249))
@@ -9241,7 +9305,7 @@ local function selectGiftItem(productData,productCategory)
     giftDetailMeta.Text=productData.bundle and (#giftBundleProducts..' shop items') or ('Divine  ·  '..productData.rate)
     giftDetailIcon.Image=''
     queueGiftImage(giftDetailIcon,productCategory,productData)
-    giftPreview.Text='Send'
+    giftPreview.Text="Yes, it's me!"
     setGiftPage('form')
 end
 giftAllButton.MouseButton1Click:Connect(function()
@@ -9349,6 +9413,7 @@ showGiftCatalog=function()
             end)
         end
     end
+    resizeGiftCatalog(shown)
     giftStatus.Text=shown==0 and 'No matching items' or ('Showing '..shown..' '..giftCategory)
     giftStatus.TextColor3=C.m
 end
@@ -9379,7 +9444,7 @@ end)
 local function searchGiftRecipient()
     local username=giftRecipientInput.Text:match('^%s*(.-)%s*$'):gsub('^@+','')
     if username=='' then
-        giftDetailStatus.Text='Enter a username first'
+        giftDetailStatus.Text='Enter a Roblox username first'
         return
     end
     if giftBusy or not giftSelected then return end
@@ -9442,6 +9507,12 @@ giftRecipientInput.FocusLost:Connect(function(enterPressed)
 end)
 giftSearchCancel.MouseButton1Click:Connect(function()
     cancelGiftSearch()
+    giftDetailStatus.Text=''
+    setGiftPage('form')
+end)
+giftFoundBack.MouseButton1Click:Connect(function()
+    cancelGiftSearch()
+    giftRecipient=nil
     giftDetailStatus.Text=''
     setGiftPage('form')
 end)
