@@ -8035,7 +8035,7 @@ spawn.MouseButton1Click:Connect(function()
 end)
 task.spawn(function()
     local artworkOk,artworkError=xpcall(function()
--- Shared exact artwork for the main inventory; no gifting GUI or Q binding.
+-- Shared exact artwork for the inventory and gifting preview.
 local GiftProducts={
     Eggs={
         {imageKey='unicorn',name='Unicorn Egg',model='Unicorn Egg',rate='0.04%'},
@@ -8188,6 +8188,1291 @@ E.SAE_STEP_ICON_RESOLVER=function()
     return image
 end
 task.spawn(function() pcall(E.SAE_STEP_ICON_RESOLVER) end)
+
+task.spawn(function()
+    local giftOk,giftError=xpcall(function()
+-- ===== GIFTING PANEL (preview only; no client-side item transfer) =====
+-- This palette is scoped to Gifting Panel; the other panels keep their own theme.
+local C={bg=Color3.fromRGB(47,211,246),head=Color3.fromRGB(69,229,28),card=Color3.fromRGB(255,254,237),card2=Color3.fromRGB(255,255,250),border=Color3.fromRGB(18,26,37),p=Color3.fromRGB(65,235,17),p2=Color3.fromRGB(104,247,39),w=Color3.fromRGB(13,20,31),m=Color3.fromRGB(81,100,119),g=Color3.fromRGB(26,126,22),o=Color3.fromRGB(104,93,52),r=Color3.fromRGB(180,40,42)}
+local function stroke(target,transparency)
+    local outline=Instance.new('UIStroke')
+    outline.Color=C.border
+    outline.Thickness=2
+    outline.Transparency=0
+    outline.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+    outline.Parent=target
+    return outline
+end
+local function giftGradient(target,top,bottom,rotation)
+    local gradient=target:FindFirstChild('GiftColorGradient')
+    if not gradient then gradient=Instance.new('UIGradient');gradient.Name='GiftColorGradient';gradient.Parent=target end
+    gradient.Color=ColorSequence.new(top,bottom)
+    gradient.Rotation=rotation or 90
+    target.BackgroundColor3=Color3.new(1,1,1)
+end
+local function label(parent,text,position,size,textSize,color)
+    local object=Instance.new('TextLabel')
+    object.BackgroundTransparency=1
+    object.Text=text
+    object.Position=position
+    object.Size=size
+    object.TextSize=textSize or 12
+    object.TextColor3=color or C.w
+    object.Font=Enum.Font.GothamBold
+    object.TextXAlignment=Enum.TextXAlignment.Left
+    object.Parent=parent
+    return object
+end
+local function giftButtonPaint(target,style,selected)
+    local palettes={green={Color3.fromRGB(120,255,57),Color3.fromRGB(35,213,9)},cyan={Color3.fromRGB(52,233,248),Color3.fromRGB(4,185,222)},amber={Color3.fromRGB(255,216,94),Color3.fromRGB(247,165,35)},secondary={Color3.fromRGB(255,255,250),Color3.fromRGB(224,239,217)}}
+    local colors=palettes[style or 'green'] or palettes.green
+    giftGradient(target,colors[1],colors[2])
+    target.TextColor3=C.w
+    local outline=target:FindFirstChildOfClass('UIStroke')
+    if outline then outline.Thickness=selected==true and 3 or 2 end
+end
+local function button(parent,text,position,size)
+    local object=Instance.new('TextButton')
+    object.Text=text
+    object.Position=position
+    object.Size=size
+    object.BorderSizePixel=0
+    object.TextSize=13
+    object.Font=Enum.Font.GothamBold
+    object.AutoButtonColor=true
+    object.Parent=parent
+    corner(object,9)
+    stroke(object)
+    giftButtonPaint(object,'green')
+    return object
+end
+-- Ignore transparent margins when fitting the original catalog images.
+local GiftArtworkBounds={
+    ['1-star']={0,0,360,318},
+    ['2-stars']={0,0,360,210},
+    ['3-stars']={0,0,360,300},
+    ['aetheron-pet']={3,5,280,244},
+    ['aetheron']={6,14,194,184},
+    ['archangel-pet']={0,5,277,266},
+    ['archangel']={4,4,200,147},
+    ['ben-treadmill']={0,0,270,360},
+    ['brockodile-treadmill']={0,4,302,356},
+    ['cthulhu-pet']={5,5,267,280},
+    ['cthulhu']={17,4,184,194},
+    ['kitsune-pet']={8,8,232,238},
+    ['kitsune']={12,2,188,196},
+    ['luminous-cthulhu-pet']={5,2,271,280},
+    ['luminous-cthulhu']={13,4,182,195},
+    ['mecha-scrambler-pet']={5,5,252,275},
+    ['mecha-scrambler']={20,10,189,187},
+    ['nightflame-pet']={5,1,257,276},
+    ['nightflame']={6,8,194,188},
+    ['octophant-pet']={4,4,254,276},
+    ['octophant']={14,5,226,227},
+    ['sabertooth-pet']={5,5,275,183},
+    ['sabertooth']={22,4,188,187},
+    ['skeletal-sabertooth-pet']={0,5,280,177},
+    ['skeletal-sabertooth']={10,7,197,193},
+    ['unicorn-pet']={3,3,160,277},
+    ['unicorn']={56,10,197,229},
+    ['world-burner-pet']={4,4,276,192},
+    ['world-burner']={2,52,236,176},
+}
+local GiftArtColors={
+    ['unicorn']={Color3.fromRGB(247,139,197),Color3.fromRGB(168,62,119)},
+    ['kitsune']={Color3.fromRGB(174,123,245),Color3.fromRGB(99,62,149)},
+    ['nightflame']={Color3.fromRGB(216,216,103),Color3.fromRGB(122,130,46)},
+    ['archangel']={Color3.fromRGB(255,207,103),Color3.fromRGB(177,118,40)},
+    ['mecha-scrambler']={Color3.fromRGB(216,216,103),Color3.fromRGB(122,130,46)},
+    ['octophant']={Color3.fromRGB(69,213,208),Color3.fromRGB(29,136,140)},
+    ['skeletal-sabertooth']={Color3.fromRGB(255,207,103),Color3.fromRGB(177,118,40)},
+    ['sabertooth']={Color3.fromRGB(238,131,108),Color3.fromRGB(154,68,57)},
+    ['luminous-cthulhu']={Color3.fromRGB(69,213,208),Color3.fromRGB(29,136,140)},
+    ['cthulhu']={Color3.fromRGB(174,123,245),Color3.fromRGB(99,62,149)},
+    ['aetheron']={Color3.fromRGB(238,131,108),Color3.fromRGB(154,68,57)},
+    ['world-burner']={Color3.fromRGB(238,131,108),Color3.fromRGB(154,68,57)},
+    ['unicorn-pet']={Color3.fromRGB(247,139,197),Color3.fromRGB(168,62,119)},
+    ['kitsune-pet']={Color3.fromRGB(238,131,108),Color3.fromRGB(154,68,57)},
+    ['nightflame-pet']={Color3.fromRGB(174,123,245),Color3.fromRGB(99,62,149)},
+    ['archangel-pet']={Color3.fromRGB(255,207,103),Color3.fromRGB(177,118,40)},
+    ['world-burner-pet']={Color3.fromRGB(238,131,108),Color3.fromRGB(154,68,57)},
+    ['aetheron-pet']={Color3.fromRGB(255,207,103),Color3.fromRGB(177,118,40)},
+    ['mecha-scrambler-pet']={Color3.fromRGB(216,216,103),Color3.fromRGB(122,130,46)},
+    ['octophant-pet']={Color3.fromRGB(174,123,245),Color3.fromRGB(99,62,149)},
+    ['skeletal-sabertooth-pet']={Color3.fromRGB(255,207,103),Color3.fromRGB(177,118,40)},
+    ['sabertooth-pet']={Color3.fromRGB(238,131,108),Color3.fromRGB(154,68,57)},
+    ['luminous-cthulhu-pet']={Color3.fromRGB(69,213,208),Color3.fromRGB(29,136,140)},
+    ['cthulhu-pet']={Color3.fromRGB(216,216,103),Color3.fromRGB(122,130,46)},
+    ['ben-treadmill']={Color3.fromRGB(238,131,108),Color3.fromRGB(154,68,57)},
+    ['brockodile-treadmill']={Color3.fromRGB(216,216,103),Color3.fromRGB(122,130,46)},
+    ['3-stars']={Color3.fromRGB(255,207,103),Color3.fromRGB(177,118,40)},
+    ['2-stars']={Color3.fromRGB(255,207,103),Color3.fromRGB(177,118,40)},
+    ['1-star']={Color3.fromRGB(255,207,103),Color3.fromRGB(177,118,40)},
+}
+local giftBundleProducts={}
+for _,category in ipairs({'Eggs','Pets','Others'}) do
+    for _,product in ipairs(GiftProducts[category]) do giftBundleProducts[#giftBundleProducts+1]=product end
+end
+-- A small, balanced selection illustrates the complete bundle.
+local giftBundleArt={}
+for _,key in ipairs({'unicorn','archangel-pet','kitsune','nightflame-pet','ben-treadmill','3-stars','brockodile-treadmill','1-star'}) do
+    for _,product in ipairs(giftBundleProducts) do
+        if product.imageKey==key then giftBundleArt[#giftBundleArt+1]=product break end
+    end
+end
+local GiftAllProduct={imageKey='all-shop-items',name='Everything in the Shop',model='All Shop Items',rate='',bundle=true}
+local giftCategory='Eggs'
+local giftQuery=''
+local giftSelected=nil
+local giftQty=1
+local giftRecipient=nil
+local giftBusy=false
+
+local previousGiftGui=PG:FindFirstChild('SAE_GIFTING_PANEL')
+if previousGiftGui then previousGiftGui:Destroy() end
+local giftGui=Instance.new('ScreenGui')
+giftGui.Name='SAE_GIFTING_PANEL'
+giftGui.ResetOnSpawn=false
+giftGui.IgnoreGuiInset=true
+giftGui.DisplayOrder=735
+giftGui.Parent=PG
+
+-- Share the Items launcher's screen layer so inset offsets cannot overlap them.
+local giftLauncher=button(gui,'SEND',UDim2.new(0,12,.5,30),UDim2.fromOffset(88,44))
+giftGui.Destroying:Connect(function() giftLauncher:Destroy() end)
+giftLauncher.TextSize=14
+giftButtonPaint(giftLauncher,'green')
+local giftCatalogSize=Vector2.new(690,380)
+local giftPanelSize=giftCatalogSize
+local giftWin=Instance.new('Frame')
+giftWin.Name='GiftingPanel'
+giftWin.AnchorPoint=Vector2.new(.5,.5)
+giftWin.Position=UDim2.fromScale(.5,.5)
+giftWin.Size=UDim2.fromOffset(giftPanelSize.X,giftPanelSize.Y)
+giftWin.BackgroundColor3=C.bg
+giftWin.BorderSizePixel=0
+giftWin.Visible=false
+giftWin.Parent=giftGui
+corner(giftWin,14)
+stroke(giftWin,.12)
+giftGradient(giftWin,Color3.fromRGB(44,211,247),Color3.fromRGB(112,255,142),0)
+local giftScale=Instance.new('UIScale')
+giftScale.Scale=.81
+giftScale.Parent=giftWin
+
+local giftHead=Instance.new('Frame')
+giftHead.Size=UDim2.new(1,0,0,50)
+giftHead.BackgroundColor3=C.head
+giftHead.BorderSizePixel=0
+giftHead.Active=true
+giftHead.Parent=giftWin
+corner(giftHead,10)
+giftHead.ClipsDescendants=true
+stroke(giftHead)
+giftGradient(giftHead,Color3.fromRGB(115,252,47),Color3.fromRGB(41,213,17),0)
+-- Subtle embossed studs recreate the original shop header texture.
+for row=0,1 do
+    for column=0,30 do
+        local stud=Instance.new('Frame')
+        stud.Position=UDim2.fromOffset(9+column*23,8+row*23)
+        stud.Size=UDim2.fromOffset(10,10)
+        stud.BorderSizePixel=0
+        stud.BackgroundColor3=Color3.fromRGB(27,148,14)
+        stud.BackgroundTransparency=.88
+        stud.Parent=giftHead
+        corner(stud,2)
+        local rim=stroke(stud)
+        rim.Color=Color3.fromRGB(178,255,116)
+        rim.Transparency=.75
+        rim.Thickness=1
+    end
+end
+local shopTitle=label(giftHead,'Shop',UDim2.fromOffset(16,4),UDim2.fromOffset(110,42),28)
+shopTitle.Font=Enum.Font.GothamBlack
+shopTitle.ZIndex=2
+local previewLabel=label(giftHead,'Preview only',UDim2.fromOffset(128,9),UDim2.fromOffset(110,32),12)
+previewLabel.ZIndex=2
+local giftDragHandle=Instance.new('TextButton')
+giftDragHandle.Name='DragHeader'
+giftDragHandle.BackgroundTransparency=1
+giftDragHandle.Text=''
+giftDragHandle.AutoButtonColor=false
+giftDragHandle.Selectable=false
+giftDragHandle.Size=UDim2.new(1,-168,1,0)
+giftDragHandle.ZIndex=2
+giftDragHandle.Parent=giftHead
+local giftClose=button(giftHead,'X',UDim2.new(1,-44,0,9),UDim2.fromOffset(32,32))
+giftClose.TextSize=16
+giftClose.ZIndex=3
+giftButtonPaint(giftClose,'cyan')
+local giftAllButton=button(giftHead,'All',UDim2.new(1,-158,0,9),UDim2.fromOffset(106,32))
+giftAllButton.Name='GiftAll'
+giftAllButton.TextSize=14
+giftAllButton.ZIndex=5
+giftGradient(giftAllButton,Color3.fromRGB(255,111,87),Color3.fromRGB(224,42,25))
+giftLauncher.MouseButton1Click:Connect(function() giftWin.Visible=not giftWin.Visible end)
+giftClose.MouseButton1Click:Connect(function() giftWin.Visible=false end)
+
+-- Drag only from the header so item scrolling and buttons retain their input.
+local giftPanelCenter=nil
+local giftDragInput=nil
+local giftDragStart=nil
+local giftDragOrigin=nil
+local giftDragConnections={}
+local giftViewportConnection=nil
+local function giftViewport()
+    local camera=workspace.CurrentCamera
+    return camera and camera.ViewportSize or Vector2.new(1280,720)
+end
+local function giftClampAxis(value,extent,half)
+    return math.clamp(value,half+8,math.max(half+8,extent-half-8))
+end
+local function moveGiftPanel(center)
+    local viewport=giftViewport()
+    local half=giftPanelSize*giftScale.Scale*.5
+    giftPanelCenter=Vector2.new(
+        giftClampAxis(center.X,viewport.X,half.X),
+        giftClampAxis(center.Y,viewport.Y,half.Y)
+    )
+    giftWin.Position=UDim2.fromOffset(giftPanelCenter.X,giftPanelCenter.Y)
+end
+local function fitGiftPanel()
+    local viewport=giftViewport()
+    giftScale.Scale=.81
+    moveGiftPanel(giftPanelCenter or viewport*.5)
+end
+local function setGiftPanelSize(size)
+    giftPanelSize=size
+    giftWin.Size=UDim2.fromOffset(size.X,size.Y)
+    fitGiftPanel()
+end
+local function giftTrack(connection)
+    giftDragConnections[#giftDragConnections+1]=connection
+end
+giftTrack(UIS.InputBegan:Connect(function(input,processed)
+    if processed or UIS:GetFocusedTextBox() then return end
+    if input.KeyCode==Enum.KeyCode.Q then
+        giftWin.Visible=not giftWin.Visible
+    end
+end))
+giftTrack(giftDragHandle.InputBegan:Connect(function(input)
+    if giftDragInput then return end
+    if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then
+        giftDragInput=input
+        giftDragStart=Vector2.new(input.Position.X,input.Position.Y)
+        giftDragOrigin=giftPanelCenter
+    end
+end))
+giftTrack(UIS.InputChanged:Connect(function(input)
+    if not giftDragInput or not giftWin.Visible then return end
+    local isTouch=giftDragInput.UserInputType==Enum.UserInputType.Touch
+    if (isTouch and input==giftDragInput) or (not isTouch and input.UserInputType==Enum.UserInputType.MouseMovement) then
+        local pointer=Vector2.new(input.Position.X,input.Position.Y)
+        moveGiftPanel(giftDragOrigin+pointer-giftDragStart)
+    end
+end))
+giftTrack(UIS.InputEnded:Connect(function(input)
+    if input==giftDragInput or (giftDragInput and giftDragInput.UserInputType==Enum.UserInputType.MouseButton1 and input.UserInputType==Enum.UserInputType.MouseButton1) then
+        giftDragInput=nil
+    end
+end))
+giftTrack(giftWin:GetPropertyChangedSignal('Visible'):Connect(function()
+    if not giftWin.Visible then giftDragInput=nil end
+end))
+local function bindGiftViewport()
+    if giftViewportConnection then giftViewportConnection:Disconnect() end
+    local camera=workspace.CurrentCamera
+    if camera then giftViewportConnection=camera:GetPropertyChangedSignal('ViewportSize'):Connect(fitGiftPanel) end
+    fitGiftPanel()
+end
+giftTrack(workspace:GetPropertyChangedSignal('CurrentCamera'):Connect(bindGiftViewport))
+giftGui.Destroying:Connect(function()
+    giftDragInput=nil
+    if giftViewportConnection then giftViewportConnection:Disconnect() end
+    for _,connection in ipairs(giftDragConnections) do connection:Disconnect() end
+end)
+bindGiftViewport()
+
+local giftTabs=Instance.new('Frame')
+giftTabs.BackgroundTransparency=1
+giftTabs.Position=UDim2.fromOffset(12,56)
+giftTabs.Size=UDim2.new(.58,-18,0,32)
+giftTabs.Parent=giftWin
+local giftTabButtons={}
+local giftSearch=Instance.new('TextBox')
+giftSearch.Position=UDim2.new(.58,2,0,56)
+giftSearch.Size=UDim2.new(.42,-14,0,32)
+giftSearch.BackgroundColor3=C.card
+giftSearch.BorderSizePixel=0
+giftSearch.Text=''
+giftSearch.PlaceholderText='Search items'
+giftSearch.PlaceholderColor3=C.m
+giftSearch.TextColor3=C.w
+giftSearch.Font=Enum.Font.Gotham
+giftSearch.TextSize=15
+giftSearch.ClearTextOnFocus=false
+giftSearch.Parent=giftWin
+corner(giftSearch,8)
+stroke(giftSearch)
+local giftList=Instance.new('ScrollingFrame')
+giftList.Position=UDim2.fromOffset(12,96)
+giftList.Size=UDim2.new(1,-24,1,-108)
+giftList.BackgroundColor3=C.card
+giftList.BorderSizePixel=0
+giftList.ScrollBarThickness=5
+giftList.ScrollBarImageColor3=C.g
+giftList.CanvasSize=UDim2.fromOffset(0,0)
+giftList.Parent=giftWin
+corner(giftList,10)
+stroke(giftList,.5)
+local giftGrid=Instance.new('UIGridLayout')
+giftGrid.CellSize=UDim2.new(1/3,-12,0,125)
+giftGrid.FillDirection=Enum.FillDirection.Horizontal
+giftGrid.FillDirectionMaxCells=3
+giftGrid.CellPadding=UDim2.fromOffset(8,6)
+giftGrid.SortOrder=Enum.SortOrder.LayoutOrder
+giftGrid.Parent=giftList
+local giftPadding=Instance.new('UIPadding')
+giftPadding.PaddingTop=UDim.new(0,6)
+giftPadding.PaddingLeft=UDim.new(0,8)
+giftPadding.PaddingRight=UDim.new(0,8)
+giftPadding.Parent=giftList
+giftGrid:GetPropertyChangedSignal('AbsoluteContentSize'):Connect(function()
+    giftList.CanvasSize=UDim2.fromOffset(0,giftGrid.AbsoluteContentSize.Y+16)
+end)
+local giftStatus=label(giftWin,'Select an item to begin',UDim2.new(0,14,1,-25),UDim2.new(1,-28,0,20),12,C.m)
+giftStatus.TextWrapped=true
+giftStatus.TextYAlignment=Enum.TextYAlignment.Center
+
+local giftPage='catalog'
+local showGiftCatalog
+local resetGiftFlow
+local refreshGiftMotion
+local giftSearchSerial=0
+local function giftStepFrame(name)
+    local frame=Instance.new('Frame')
+    frame.Name=name
+    frame.AnchorPoint=Vector2.new(.5,.5)
+    frame.Position=UDim2.new(.5,0,.5,22)
+    frame.Size=UDim2.fromOffset(520,264)
+    frame.BackgroundColor3=C.card
+    frame.BorderSizePixel=0
+    frame.Visible=false
+    frame.Parent=giftWin
+    corner(frame,10)
+    stroke(frame,.5)
+    return frame
+end
+local giftDetail=giftStepFrame('UsernamePage')
+-- Reference proportions, with a fixed image/name row and one full-width action.
+giftDetail.Size=UDim2.fromOffset(480,304)
+corner(giftDetail,18)
+local giftDetailClose=button(giftDetail,'Back',UDim2.new(1,-84,0,10),UDim2.fromOffset(72,30))
+corner(giftDetailClose,16)
+giftButtonPaint(giftDetailClose,'cyan')
+giftDetailClose.TextColor3=Color3.new(1,1,1)
+giftDetailClose.TextSize=14
+giftDetailClose.ZIndex=4
+local giftImageBorder=Instance.new('Frame')
+giftImageBorder.Name='ItemImageBorder'
+giftImageBorder.Position=UDim2.fromOffset(24,14)
+giftImageBorder.Size=UDim2.fromOffset(148,112)
+giftImageBorder.BackgroundColor3=C.card
+giftImageBorder.BorderSizePixel=0
+giftImageBorder.Parent=giftDetail
+corner(giftImageBorder,14)
+stroke(giftImageBorder)
+local giftDetailImages=Instance.new('Frame')
+giftDetailImages.Position=UDim2.fromOffset(0,0)
+giftDetailImages.Size=UDim2.fromScale(1,1)
+giftDetailImages.BackgroundTransparency=1
+giftDetailImages.Parent=giftImageBorder
+local giftStackIcons={}
+for i=1,3 do
+    local icon=Instance.new('ImageLabel')
+    icon.Name='QuantityImage'..i
+    icon.BackgroundTransparency=1
+    icon.BorderSizePixel=0
+    icon.ScaleType=Enum.ScaleType.Fit
+    icon.Visible=i==1
+    icon.ZIndex=i==2 and 3 or 2
+    icon.Parent=giftDetailImages
+    giftStackIcons[i]=icon
+end
+local giftDetailIcon=giftStackIcons[1]
+local giftDetailPlaceholder=label(giftDetailIcon,'Loading image...',UDim2.fromScale(0,0),UDim2.fromScale(1,1),10,C.m)
+giftDetailPlaceholder.Name='GiftImagePlaceholder'
+giftDetailPlaceholder.TextWrapped=true
+giftDetailPlaceholder.TextXAlignment=Enum.TextXAlignment.Center
+giftDetailPlaceholder.TextYAlignment=Enum.TextYAlignment.Center
+local giftDetailName
+local giftDetailMeta
+local function updateGiftQuantityImages()
+    local count=1 -- Quantity is chosen on the player confirmation page.
+    local layouts={
+        {{24,6,100,100}},
+        {{0,6,84,100},{64,6,84,100}},
+        {{0,9,74,96},{37,3,74,96},{74,9,74,96}}
+    }
+    local layout=giftSelected and giftSelected.bundle and {{0,0,148,112}} or layouts[count]
+    for i,icon in ipairs(giftStackIcons) do
+        icon.Visible=i<=count
+        if layout[i] then
+            local rect=layout[i]
+            icon.Position=UDim2.fromOffset(rect[1],rect[2])
+            icon.Size=UDim2.fromOffset(rect[3],rect[4])
+        end
+        if i>1 then icon.Image=giftDetailIcon.Image end
+    end
+end
+giftDetailIcon:GetPropertyChangedSignal('Image'):Connect(function()
+    for i=2,3 do giftStackIcons[i].Image=giftDetailIcon.Image end
+end)
+updateGiftQuantityImages()
+giftDetailName=label(giftDetail,'',UDim2.fromOffset(188,46),UDim2.fromOffset(240,60),26)
+giftDetailName.Font=Enum.Font.GothamBold
+giftDetailName.TextWrapped=true
+giftDetailName.TextXAlignment=Enum.TextXAlignment.Left
+giftDetailName.TextYAlignment=Enum.TextYAlignment.Center
+giftDetailMeta=label(giftDetail,'Divine',UDim2.fromOffset(192,112),UDim2.fromOffset(280,16),11,C.m)
+giftDetailMeta.Visible=false
+giftDetailMeta.TextXAlignment=Enum.TextXAlignment.Center
+local giftUsernameLabel=label(giftDetail,'Username',UDim2.fromOffset(24,137),UDim2.fromOffset(430,26),22)
+giftUsernameLabel.TextXAlignment=Enum.TextXAlignment.Left
+local giftRecipientInput=Instance.new('TextBox')
+giftRecipientInput.Position=UDim2.fromOffset(64,207)
+giftRecipientInput.Size=UDim2.fromOffset(418,42)
+giftRecipientInput.BackgroundTransparency=1
+giftRecipientInput.BorderSizePixel=0
+giftRecipientInput.Text=''
+giftRecipientInput.PlaceholderText='Username'
+giftRecipientInput.PlaceholderColor3=Color3.fromRGB(129,152,183)
+giftRecipientInput.TextColor3=C.w
+giftRecipientInput.Font=Enum.Font.GothamBold
+giftRecipientInput.TextSize=18
+giftRecipientInput.TextXAlignment=Enum.TextXAlignment.Left
+giftRecipientInput.TextYAlignment=Enum.TextYAlignment.Center
+giftRecipientInput.ClearTextOnFocus=false
+giftRecipientInput.Parent=giftDetail
+local giftInputSurface=Instance.new('Frame')
+giftInputSurface.Name='UsernameInputSurface'
+giftInputSurface.Position=UDim2.fromOffset(24,169)
+giftInputSurface.Size=UDim2.fromOffset(430,38)
+giftInputSurface.BorderSizePixel=0
+giftInputSurface.Parent=giftDetail
+corner(giftInputSurface,14)
+giftGradient(giftInputSurface,Color3.fromRGB(235,243,253),Color3.fromRGB(222,233,248))
+local giftInputOutline=stroke(giftInputSurface)
+giftInputOutline.Color=Color3.fromRGB(177,198,224)
+local giftAtSign=label(giftInputSurface,'@',UDim2.new(0,12,.5,0),UDim2.fromOffset(26,26),23)
+giftAtSign.AnchorPoint=Vector2.new(0,.5)
+giftAtSign.TextXAlignment=Enum.TextXAlignment.Center
+giftAtSign.TextYAlignment=Enum.TextYAlignment.Center
+-- Parent the editor above its surface so the entire field remains clickable.
+giftRecipientInput.Parent=giftInputSurface
+giftRecipientInput.Position=UDim2.fromOffset(40,3)
+giftRecipientInput.Size=UDim2.new(1,-52,1,-6)
+giftInputSurface.Active=true
+giftInputSurface.InputBegan:Connect(function(input)
+    if input.UserInputType==Enum.UserInputType.MouseButton1 or input.UserInputType==Enum.UserInputType.Touch then giftRecipientInput:CaptureFocus() end
+end)
+local giftLookup=button(giftDetail,'SEARCH PLAYER',UDim2.fromOffset(24,232),UDim2.fromOffset(430,42))
+giftLookup.TextSize=24
+giftLookup.TextColor3=Color3.new(1,1,1)
+giftLookup.TextStrokeColor3=C.border
+giftLookup.TextStrokeTransparency=0
+corner(giftLookup,15)
+local giftLookupOutline=giftLookup:FindFirstChildOfClass('UIStroke')
+giftLookupOutline.Color=Color3.fromRGB(17,74,8)
+giftLookupOutline.Thickness=3
+local giftDetailStatus=label(giftDetail,'',UDim2.fromOffset(24,213),UDim2.fromOffset(430,16),11,C.r)
+giftDetailStatus.TextWrapped=true
+giftDetailStatus.TextXAlignment=Enum.TextXAlignment.Center
+local giftBack=Instance.new('TextButton')
+giftBack.Name='CancelLink'
+giftBack:SetAttribute('SAE_GiftShimmer',true)
+giftBack.Position=UDim2.fromOffset(165,278)
+giftBack.Size=UDim2.fromOffset(148,22)
+giftBack.BackgroundTransparency=1
+giftBack.Text='Cancel'
+giftBack.TextSize=18
+giftBack.TextColor3=Color3.fromRGB(99,126,150)
+giftBack.Font=Enum.Font.GothamBold
+giftBack.Parent=giftDetail
+giftDetailClose.MouseButton1Click:Connect(function()
+    giftRecipient=nil
+    giftSelected=nil
+    giftDetailStatus.Text=''
+    if showGiftCatalog then showGiftCatalog() end
+end)
+
+local giftSearching=giftStepFrame('SearchingPage')
+local giftSpinner=Instance.new('Frame')
+giftSpinner.AnchorPoint=Vector2.new(.5,.5)
+giftSpinner.Position=UDim2.new(.5,0,0,96)
+giftSpinner.Size=UDim2.fromOffset(48,48)
+giftSpinner.BackgroundTransparency=1
+giftSpinner.Parent=giftSearching
+corner(giftSpinner,24)
+local giftSpinnerStroke=Instance.new('UIStroke')
+giftSpinnerStroke.Thickness=4
+giftSpinnerStroke.Color=C.p2
+giftSpinnerStroke.Parent=giftSpinner
+local giftSpinnerGradient=Instance.new('UIGradient')
+giftSpinnerGradient.Transparency=NumberSequence.new({
+    NumberSequenceKeypoint.new(0,1),
+    NumberSequenceKeypoint.new(.35,.85),
+    NumberSequenceKeypoint.new(.7,0),
+    NumberSequenceKeypoint.new(1,0)
+})
+giftSpinnerGradient.Parent=giftSpinnerStroke
+local giftSpinnerTween=game:GetService('TweenService'):Create(giftSpinner,TweenInfo.new(.85,Enum.EasingStyle.Linear,Enum.EasingDirection.InOut,-1),{Rotation=360})
+local giftSearchingTitle=label(giftSearching,'Searching...',UDim2.fromOffset(20,140),UDim2.new(1,-40,0,26),16)
+giftSearchingTitle.TextXAlignment=Enum.TextXAlignment.Center
+giftSearchingTitle.Font=Enum.Font.GothamBold
+local giftSearchingHint=label(giftSearching,'Looking for this user',UDim2.fromOffset(20,171),UDim2.new(1,-40,0,20),12,C.m)
+giftSearchingHint.TextXAlignment=Enum.TextXAlignment.Center
+local giftSearchCancel=button(giftSearching,'CANCEL SEARCH',UDim2.fromOffset(186,220),UDim2.fromOffset(148,30))
+giftSearchCancel.TextSize=14
+giftButtonPaint(giftSearchCancel,'secondary')
+
+local giftFound=giftStepFrame('PlayerFoundPage')
+giftFound.Size=UDim2.fromOffset(480,304)
+local giftFoundTitle=label(giftFound,'Player Found',UDim2.fromOffset(16,112),UDim2.new(1,-32,0,25),22)
+giftFoundTitle.TextXAlignment=Enum.TextXAlignment.Center
+local giftRecipientAvatar=Instance.new('ImageLabel')
+giftRecipientAvatar.AnchorPoint=Vector2.new(.5,0)
+giftRecipientAvatar.Position=UDim2.new(.5,0,0,10)
+giftRecipientAvatar.Size=UDim2.fromOffset(94,100)
+giftRecipientAvatar.BackgroundColor3=Color3.fromRGB(234,239,243)
+giftRecipientAvatar.ScaleType=Enum.ScaleType.Fit
+giftRecipientAvatar.Parent=giftFound
+corner(giftRecipientAvatar,14)
+local giftAvatarRim=stroke(giftRecipientAvatar)
+giftAvatarRim.Color=C.border
+giftAvatarRim.Thickness=2
+local giftFoundDisplayName=label(giftFound,'',UDim2.fromOffset(16,210),UDim2.fromOffset(208,26),23)
+giftFoundDisplayName.TextXAlignment=Enum.TextXAlignment.Center
+giftFoundDisplayName.TextTruncate=Enum.TextTruncate.AtEnd
+giftFoundDisplayName.Visible=false
+local giftFoundUsername=label(giftFound,'',UDim2.fromOffset(16,140),UDim2.new(1,-32,0,20),15,C.m)
+giftFoundUsername.TextXAlignment=Enum.TextXAlignment.Center
+local giftFoundSummary=label(giftFound,'',UDim2.fromOffset(20,0),UDim2.new(1,-40,0,18),11,C.m)
+giftFoundSummary.Visible=false
+local giftFoundQuantityCards={}
+for count=1,3 do
+    local quantity=count
+    local choice=Instance.new('TextButton')
+    choice.Name='QuantityChoice'..count
+    choice.Position=UDim2.fromOffset(40+(count-1)*136,166)
+    choice.Size=UDim2.fromOffset(128,76)
+    choice.BorderSizePixel=0
+    choice.Text=''
+    choice.Parent=giftFound
+    corner(choice,12)
+    local outline=stroke(choice)
+    outline.Color=C.border
+    local images={}
+    for i=1,count do
+        local image=Instance.new('ImageLabel')
+        image.Name='Item'..i
+        image.AnchorPoint=Vector2.new(.5,.5)
+        local spacing=count==1 and 0 or (count==2 and 28 or 21)
+        image.Position=UDim2.new(.5,(i-(count+1)/2)*spacing,0,26)
+        image.Size=UDim2.fromOffset(count==1 and 62 or 43,46)
+        image.BackgroundTransparency=1
+        image.ScaleType=Enum.ScaleType.Fit
+        image.ZIndex=choice.ZIndex+2
+        image.Parent=choice
+        images[i]=image
+    end
+    local caption=label(choice,'',UDim2.fromOffset(4,48),UDim2.new(1,-8,0,25),11)
+    caption.TextXAlignment=Enum.TextXAlignment.Center
+    caption.TextWrapped=true
+    caption.ZIndex=choice.ZIndex+2
+    giftFoundQuantityCards[count]={button=choice,images=images,caption=caption,outline=outline}
+    choice.MouseButton1Click:Connect(function()
+        if not giftSelected or giftSelected.category=='Others' or giftSelected.bundle then return end
+        giftQty=quantity
+        updateGiftQuantityImages()
+        for q,card in ipairs(giftFoundQuantityCards) do
+            local selected=q==giftQty
+            giftGradient(card.button,selected and Color3.fromRGB(244,255,222) or Color3.fromRGB(255,255,255),selected and Color3.fromRGB(218,255,177) or Color3.fromRGB(241,245,249))
+            card.outline.Color=selected and Color3.fromRGB(26,134,13) or Color3.fromRGB(208,215,220)
+            card.outline.Thickness=selected and 3 or 2
+        end
+        giftFoundSummary.Text=giftQty..'× '..giftSelected.name
+    end)
+end
+local giftPreview=button(giftFound,'Send',UDim2.fromOffset(24,256),UDim2.fromOffset(432,36))
+giftPreview.TextSize=20
+giftPreview.TextColor3=Color3.new(1,1,1)
+giftPreview.TextStrokeColor3=Color3.fromRGB(54,123,29)
+giftPreview.TextStrokeTransparency=.6
+-- A gradient on a TextButton also tints its own glyphs. Draw white captions
+-- in a separate layer above the gradient and shimmer so they stay opaque.
+local function giftOpaqueWhiteCaption(target,captionColor)
+    target.TextColor3=captionColor or Color3.new(1,1,1)
+    target.TextTransparency=1
+    local caption=Instance.new('TextLabel')
+    caption.Name='OpaqueWhiteCaption'
+    caption.BackgroundTransparency=1
+    caption.Size=UDim2.fromScale(1,1)
+    caption.TextColor3=captionColor or Color3.new(1,1,1)
+    caption.TextTransparency=0
+    caption.TextStrokeColor3=C.border
+    caption.TextStrokeTransparency=.35
+    caption.ZIndex=target.ZIndex+3
+    caption.Parent=target
+    local function sync()
+        caption.Text=target.Text
+        caption.Font=target.Font
+        caption.TextSize=target.TextSize
+        caption.ZIndex=target.ZIndex+3
+    end
+    sync()
+    target:GetPropertyChangedSignal('Text'):Connect(sync)
+    target:GetPropertyChangedSignal('TextSize'):Connect(sync)
+    target:GetPropertyChangedSignal('Font'):Connect(sync)
+    target:GetPropertyChangedSignal('ZIndex'):Connect(sync)
+end
+for _,target in ipairs({giftLookup,giftPreview,giftClose,giftDetailClose,giftAllButton}) do
+    giftOpaqueWhiteCaption(target)
+end
+
+giftOpaqueWhiteCaption(giftSearchCancel,C.w)
+
+local giftSent=giftStepFrame('GiftSentPage')
+giftSent.Size=UDim2.fromOffset(666,304)
+local giftSentIcon=Instance.new('Frame')
+giftSentIcon.Name='SentSymbol'
+giftSentIcon.AnchorPoint=Vector2.new(.5,0)
+giftSentIcon.Position=UDim2.new(.5,0,0,12)
+giftSentIcon.Size=UDim2.fromOffset(94,94)
+giftSentIcon.BackgroundTransparency=1
+giftSentIcon.Parent=giftSent
+-- Closely layered green circles form a visible, soft aura behind the box.
+for i=16,1,-1 do
+    local glow=Instance.new('Frame')
+    glow.AnchorPoint=Vector2.new(.5,.5)
+    glow.Position=UDim2.fromScale(.5,.5)
+    glow.Size=UDim2.fromOffset(90+i*5,90+i*5)
+    glow.BackgroundColor3=Color3.fromRGB(91,255,27)
+    glow.BackgroundTransparency=.945
+    glow.ZIndex=1
+    glow.BorderSizePixel=0
+    glow.Parent=giftSentIcon
+    corner(glow,100)
+end
+local giftSentPlane=Instance.new('ImageLabel')
+giftSentPlane.Name='PaperPlane'
+giftSentPlane.AnchorPoint=Vector2.new(.5,.5)
+giftSentPlane.Position=UDim2.fromScale(.5,.5)
+giftSentPlane.Size=UDim2.fromOffset(80,80)
+giftSentPlane.BackgroundTransparency=1
+giftSentPlane.ImageColor3=Color3.fromRGB(17,26,34)
+giftSentPlane.ScaleType=Enum.ScaleType.Fit
+giftSentPlane.ZIndex=2
+giftSentPlane.Parent=giftSentIcon
+
+local giftSentTitle=label(giftSent,'SENT',UDim2.fromOffset(20,116),UDim2.new(1,-40,0,38),32)
+giftSentTitle.Font=Enum.Font.GothamBlack
+giftSentTitle.TextXAlignment=Enum.TextXAlignment.Center
+local giftSentSummary=label(giftSent,'',UDim2.fromOffset(30,160),UDim2.new(1,-60,0,54),21)
+giftSentSummary.RichText=true
+giftSentSummary.TextWrapped=true
+giftSentSummary.TextXAlignment=Enum.TextXAlignment.Center
+giftSentSummary.TextYAlignment=Enum.TextYAlignment.Center
+local giftSentDone=button(giftSent,'DONE',UDim2.fromOffset(198,230),UDim2.fromOffset(270,44))
+giftSentDone.TextSize=25
+giftOpaqueWhiteCaption(giftSentDone)
+
+local giftRainLayer=Instance.new('Frame')
+giftRainLayer.Name='GiftItemRain'
+giftRainLayer.Size=UDim2.fromScale(1,1)
+giftRainLayer.BackgroundTransparency=1
+giftRainLayer.ClipsDescendants=true
+giftRainLayer.Active=false
+giftRainLayer.ZIndex=20
+giftRainLayer.Visible=false
+-- Clip the shower to the fixed panel, including while it is dragged.
+giftRainLayer.Parent=giftWin
+local giftRainSerial=0
+local giftRainTweens={}
+local function stopGiftRain()
+    giftRainSerial+=1
+    for tween in pairs(giftRainTweens) do tween:Cancel() end
+    table.clear(giftRainTweens)
+    giftRainLayer:ClearAllChildren()
+    giftRainLayer.Visible=false
+end
+
+local function cancelGiftSearch()
+    giftSearchSerial+=1
+    giftBusy=false
+    giftLookup.Text='SEARCH PLAYER'
+    giftLookup.Active=true
+end
+local function setGiftPage(page)
+    stopGiftRain()
+    giftPage=page
+    giftDetail.Visible=page=='form'
+    giftSearching.Visible=page=='search'
+    giftFound.Visible=page=='found'
+    giftSent.Visible=page=='sent'
+    giftTabs.Visible=page=='catalog'
+    giftAllButton.Visible=page=='catalog'
+    giftSearch.Visible=page=='catalog'
+    giftList.Visible=page=='catalog'
+    giftStatus.Visible=false
+    giftClose.Visible=page~='form'
+    -- Every page uses the original 690 × 380 outer panel.
+    setGiftPanelSize(giftCatalogSize)
+    giftSpinnerTween:Cancel()
+    giftSpinner.Rotation=0
+    if page=='search' then giftSpinnerTween:Play() end
+    if refreshGiftMotion then task.defer(refreshGiftMotion) end
+end
+giftWin:GetPropertyChangedSignal('Visible'):Connect(function()
+    if not giftWin.Visible then
+        stopGiftRain()
+        cancelGiftSearch()
+        giftSpinnerTween:Cancel()
+        if resetGiftFlow then resetGiftFlow() else setGiftPage('catalog') end
+    end
+end)
+giftGui.Destroying:Connect(function()
+    stopGiftRain()
+    giftSearchSerial+=1
+    giftBusy=false
+    giftSpinnerTween:Cancel()
+end)
+
+local giftImageQueue={}
+local giftImageWorker=false
+local function queueGiftImage(target,category,product)
+    target:SetAttribute('SAE_GiftImageKey',product.imageKey)
+    local oldMontage=target:FindFirstChild('BundleMontage')
+    if oldMontage then oldMontage:Destroy() end
+    if product.bundle then
+        target.Image=''
+        local loading=target:FindFirstChild('GiftImagePlaceholder')
+        if loading then loading.Visible=false end
+        local montage=Instance.new('Frame')
+        montage.Name='BundleMontage'
+        montage.Size=UDim2.fromScale(1,1)
+        montage.BackgroundTransparency=1
+        montage.ZIndex=target.ZIndex+1
+        montage.Parent=target
+        montage.BackgroundTransparency=0
+        montage.BackgroundColor3=C.card2
+        corner(montage,10)
+        -- Six evenly spaced references keep the bundle varied and readable.
+        local placements={
+            {key='unicorn',x=.04,y=.06,w=.28,h=.40,z=1,rotation=0},
+            {key='kitsune',x=.36,y=.06,w=.28,h=.40,z=1,rotation=0},
+            {key='archangel-pet',x=.68,y=.06,w=.28,h=.40,z=1,rotation=0},
+            {key='nightflame-pet',x=.04,y=.54,w=.28,h=.40,z=1,rotation=0},
+            {key='brockodile-treadmill',x=.36,y=.54,w=.28,h=.40,z=1,rotation=0},
+            {key='3-stars',x=.68,y=.54,w=.28,h=.40,z=1,rotation=0}
+        }
+        for _,placement in ipairs(placements) do
+            local item=nil
+            for _,candidate in ipairs(giftBundleArt) do
+                if candidate.imageKey==placement.key then item=candidate break end
+            end
+            if item then
+                local thumbnail=Instance.new('ImageLabel')
+                thumbnail.Name=item.imageKey
+                thumbnail.BackgroundTransparency=1
+                thumbnail.Position=UDim2.fromScale(placement.x,placement.y)
+                thumbnail.Size=UDim2.fromScale(placement.w,placement.h)
+                thumbnail.Rotation=placement.rotation
+                local bounds=GiftArtworkBounds[item.imageKey]
+                if bounds then
+                    thumbnail.ImageRectOffset=Vector2.new(bounds[1],bounds[2])
+                    thumbnail.ImageRectSize=Vector2.new(bounds[3]-bounds[1],bounds[4]-bounds[2])
+                end
+                thumbnail.ScaleType=Enum.ScaleType.Fit
+                thumbnail.ZIndex=montage.ZIndex+placement.z
+                thumbnail.Parent=montage
+                queueGiftImage(thumbnail,'All',item)
+            end
+        end
+        return
+    end
+    local placeholder=target:FindFirstChild('GiftImagePlaceholder')
+    if placeholder then
+        placeholder.Text='Loading image...'
+        placeholder.Visible=true
+    end
+    giftImageQueue[#giftImageQueue+1]={target=target,category=category,product=product,key=product.imageKey}
+    if giftImageWorker then return end
+    giftImageWorker=true
+    task.spawn(function()
+        while #giftImageQueue>0 do
+            local request=table.remove(giftImageQueue,1)
+            if request.target.Parent and request.target:GetAttribute('SAE_GiftImageKey')==request.key then
+                local ok,asset=pcall(giftImages,request.category,request.product)
+                if request.target.Parent and request.target:GetAttribute('SAE_GiftImageKey')==request.key then
+                    request.target.Image=(ok and asset) or ''
+                    local loading=request.target:FindFirstChild('GiftImagePlaceholder')
+                    if loading then
+                        loading.Visible=not (ok and asset~=nil)
+                        loading.Text='Image unavailable'
+                    end
+                end
+            end
+            task.wait()
+        end
+        giftImageWorker=false
+    end)
+end
+queueGiftImage(giftSentPlane,'UI',{imageKey='send-button-symbol'})
+local function startGiftRain(product)
+    stopGiftRain()
+    local serial=giftRainSerial
+    local function active()
+        return giftRainSerial==serial and giftGui.Parent and giftWin.Visible and giftPage=='sent'
+    end
+    task.spawn(function()
+        local rainProducts=product.bundle and giftBundleArt or {product}
+        local rainAssets={}
+        for _,item in ipairs(rainProducts) do
+            if not active() then return end
+            local ok,asset=pcall(giftImages,product.category,item)
+            if ok and asset then rainAssets[#rainAssets+1]={asset=asset,product=item} end
+        end
+        if not active() or #rainAssets==0 then return end
+        giftRainLayer.Visible=true
+        local random=Random.new()
+        local tweenService=game:GetService('TweenService')
+        for index=1,20 do
+            if not active() then return end
+            local size=random:NextInteger(28,46)
+            local horizontal=random:NextNumber(.02,.98)
+            local duration=random:NextNumber(1.8,2.5)
+            local image=Instance.new('ImageLabel')
+            image.Name='FallingGiftItem'
+            image.AnchorPoint=Vector2.new(.5,.5)
+            image.Position=UDim2.new(horizontal,0,0,-size)
+            image.Size=UDim2.fromOffset(size,size)
+            image.BackgroundTransparency=1
+            image.Active=false
+            local falling=rainAssets[random:NextInteger(1,#rainAssets)]
+            image.Image=falling.asset
+            image.ScaleType=Enum.ScaleType.Fit
+            image.Rotation=random:NextInteger(-35,35)
+            image.ZIndex=21
+            image.Parent=giftRainLayer
+            local bounds=GiftArtworkBounds[falling.product.imageKey]
+            if bounds then
+                image.ImageRectOffset=Vector2.new(bounds[1],bounds[2])
+                image.ImageRectSize=Vector2.new(bounds[3]-bounds[1],bounds[4]-bounds[2])
+            end
+            local fall=tweenService:Create(image,TweenInfo.new(duration,Enum.EasingStyle.Quad,Enum.EasingDirection.In),{
+                Position=UDim2.new(math.clamp(horizontal+random:NextNumber(-.12,.12),-.1,1.1),0,1,size),
+                Rotation=image.Rotation+random:NextInteger(-150,150)
+            })
+            giftRainTweens[fall]=true
+            fall:Play()
+            task.delay(duration-.35,function()
+                if not active() or not image.Parent then return end
+                local fade=tweenService:Create(image,TweenInfo.new(.35),{ImageTransparency=1})
+                giftRainTweens[fade]=true
+                fade:Play()
+                task.delay(.4,function() giftRainTweens[fade]=nil end)
+            end)
+            task.delay(duration+.05,function()
+                giftRainTweens[fall]=nil
+                image:Destroy()
+            end)
+            task.wait(.085)
+        end
+        task.delay(2.6,function()
+            if active() then stopGiftRain() end
+        end)
+    end)
+end
+local function refreshGiftFoundQuantity()
+    if not giftSelected then return end
+    local single=giftSelected.category=='Others' or giftSelected.bundle
+    for count,card in ipairs(giftFoundQuantityCards) do
+        card.button.Visible=not single or count==1
+        card.button.Position=UDim2.fromOffset(single and 176 or 40+(count-1)*136,166)
+        card.caption.Text=single and giftSelected.name or (count..' '..giftSelected.name)
+        local selected=count==(single and 1 or giftQty)
+        giftGradient(card.button,selected and Color3.fromRGB(244,255,222) or Color3.fromRGB(255,255,255),selected and Color3.fromRGB(218,255,177) or Color3.fromRGB(241,245,249))
+        card.outline.Color=selected and Color3.fromRGB(26,134,13) or Color3.fromRGB(208,215,220)
+        card.outline.Thickness=selected and 3 or 2
+        for _,image in ipairs(card.images) do queueGiftImage(image,giftSelected.category,giftSelected) end
+    end
+end
+-- The button symbol is rasterized from the HTML's original gift SVG.
+local function addGiftButtonSymbol(target,symbolKey)
+    if target:FindFirstChild('GiftButtonContent') then return end
+    target.TextTransparency=1
+    local content=Instance.new('Frame')
+    content.Name='GiftButtonContent'
+    content.AnchorPoint=Vector2.new(.5,.5)
+    content.Position=UDim2.fromScale(.5,.5)
+    content.Size=UDim2.new(1,-12,1,0)
+    content.BackgroundTransparency=1
+    content.ZIndex=target.ZIndex+2
+    content.Parent=target
+    local layout=Instance.new('UIListLayout')
+    layout.FillDirection=Enum.FillDirection.Horizontal
+    layout.HorizontalAlignment=Enum.HorizontalAlignment.Center
+    layout.VerticalAlignment=Enum.VerticalAlignment.Center
+    layout.Padding=UDim.new(0,6)
+    layout.SortOrder=Enum.SortOrder.LayoutOrder
+    layout.Parent=content
+    local symbol=Instance.new('ImageLabel')
+    symbol.Name='GiftSymbol'
+    symbol.Size=UDim2.fromOffset(22,22)
+    symbol.BackgroundTransparency=1
+    symbol.ScaleType=Enum.ScaleType.Fit
+    symbol.LayoutOrder=1
+    symbol.ZIndex=content.ZIndex
+    symbol.Parent=content
+    local caption=Instance.new('TextLabel')
+    caption.BackgroundTransparency=1
+    caption.AutomaticSize=Enum.AutomaticSize.X
+    caption.Size=UDim2.new(0,0,1,0)
+    caption.LayoutOrder=2
+    caption.ZIndex=content.ZIndex
+    caption.Parent=content
+    local function syncCaption()
+        caption.Text=target.Text
+        caption.TextSize=target.TextSize
+        caption.TextColor3=target.TextColor3
+        caption.Font=target.Font
+        symbol.ImageColor3=target.TextColor3
+    end
+    syncCaption()
+    target:GetPropertyChangedSignal('Text'):Connect(syncCaption)
+    target:GetPropertyChangedSignal('TextColor3'):Connect(syncCaption)
+    target:GetPropertyChangedSignal('TextSize'):Connect(syncCaption)
+    queueGiftImage(symbol,'UI',{imageKey=symbolKey or 'gift-button-symbol'})
+end
+local giftTweenService=game:GetService('TweenService')
+local giftShimmerIndex=0
+local giftMotionEntries={}
+refreshGiftMotion=function()
+    for target,entry in pairs(giftMotionEntries) do
+        local visible=giftWin.Visible and target.Parent~=nil
+        local ancestor=target
+        while visible and ancestor and ancestor~=giftWin do
+            if ancestor:IsA('GuiObject') and not ancestor.Visible then visible=false end
+            ancestor=ancestor.Parent
+        end
+        if visible and target:IsDescendantOf(giftList) then
+            local top=target.AbsolutePosition.Y
+            visible=top+target.AbsoluteSize.Y>giftList.AbsolutePosition.Y
+                and top<giftList.AbsolutePosition.Y+giftList.AbsoluteSize.Y
+        end
+        if visible~=entry.playing then
+            entry.playing=visible
+            if visible then entry.tween:Play() else entry.tween:Pause() end
+        end
+    end
+end
+local giftMotionVisibility=giftWin:GetPropertyChangedSignal('Visible'):Connect(refreshGiftMotion)
+local giftMotionScroll=giftList:GetPropertyChangedSignal('CanvasPosition'):Connect(refreshGiftMotion)
+giftGui.Destroying:Connect(function()
+    giftMotionVisibility:Disconnect()
+    giftMotionScroll:Disconnect()
+end)
+local function addGiftShimmer(target)
+    if not target:IsA('GuiButton') or target:GetAttribute('SAE_GiftShimmer') then return end
+    -- Only primary actions shimmer; tabs, close icons, and quantity choices stay still.
+    local text=target.Text:lower()
+    if text~='send' and text~='search player' and text~="yes, it's me!" and text~='no, go back' and text~='done' and text~='all' then return end
+    target:SetAttribute('SAE_GiftShimmer',true)
+    giftShimmerIndex+=1
+    local shine=Instance.new('Frame')
+    shine.Name='ButtonShimmer'
+    shine.Size=UDim2.fromScale(1,1)
+    shine.BackgroundColor3=Color3.new(1,1,1)
+    shine.BackgroundTransparency=.55
+    shine.BorderSizePixel=0
+    shine.Active=false
+    shine.ZIndex=target.ZIndex+1
+    shine.Parent=target
+    corner(shine,8)
+    local gradient=Instance.new('UIGradient')
+    gradient.Rotation=20
+    gradient.Offset=Vector2.new(-1.4,0)
+    gradient.Transparency=NumberSequence.new({
+        NumberSequenceKeypoint.new(0,1),
+        NumberSequenceKeypoint.new(.38,1),
+        NumberSequenceKeypoint.new(.5,.25),
+        NumberSequenceKeypoint.new(.62,1),
+        NumberSequenceKeypoint.new(1,1)
+    })
+    gradient.Parent=shine
+    local tween=giftTweenService:Create(gradient,TweenInfo.new(1.1,Enum.EasingStyle.Linear,Enum.EasingDirection.Out,-1,false,2.2+(giftShimmerIndex%4)*.2),{Offset=Vector2.new(1.4,0)})
+    giftMotionEntries[target]={tween=tween,playing=false}
+    task.defer(refreshGiftMotion)
+    target.Destroying:Connect(function()
+        giftMotionEntries[target]=nil
+        tween:Cancel()
+    end)
+end
+for _,target in ipairs(giftGui:GetDescendants()) do addGiftShimmer(target) end
+local giftShimmerConnection=giftGui.DescendantAdded:Connect(addGiftShimmer)
+giftGui.Destroying:Connect(function() giftShimmerConnection:Disconnect() end)
+addGiftButtonSymbol(giftLauncher,'send-button-symbol')
+-- The identity confirmation keeps its text-only reference design.
+
+local function selectGiftItem(productData,productCategory)
+    cancelGiftSearch()
+    giftSelected={
+        imageKey=productData.imageKey,name=productData.name,model=productData.model,
+        rate=productData.rate,imageCategory=productData.imageCategory,
+        category=productCategory,bundle=productData.bundle
+    }
+    giftQty=1
+    updateGiftQuantityImages()
+    giftRecipient=nil
+    giftRecipientInput.Text=''
+    giftDetailStatus.Text=''
+    giftDetailName.Text=productData.name
+    giftDetailMeta.Text=productData.bundle and (#giftBundleProducts..' shop items') or ('Divine  ·  '..productData.rate)
+    giftDetailIcon.Image=''
+    queueGiftImage(giftDetailIcon,productCategory,productData)
+    giftPreview.Text='Send'
+    setGiftPage('form')
+end
+giftAllButton.MouseButton1Click:Connect(function()
+    selectGiftItem(GiftAllProduct,'All')
+end)
+showGiftCatalog=function()
+    cancelGiftSearch()
+    setGiftPage('catalog')
+    for _,child in ipairs(giftList:GetChildren()) do
+        if child:IsA('Frame') then child:Destroy() end
+    end
+    for i,category in ipairs({'Eggs','Pets','Others'}) do
+        local categoryName=category
+        local b=giftTabButtons[categoryName]
+        if not b then
+            b=button(giftTabs,category,UDim2.new((i-1)/3,4,0,0),UDim2.new(1/3,-8,1,0))
+            giftTabButtons[categoryName]=b
+            b.TextSize=14
+            b.MouseButton1Click:Connect(function()
+                giftCategory=categoryName
+                showGiftCatalog()
+            end)
+        end
+        giftButtonPaint(b,category=='Pets' and 'cyan' or (category=='Others' and 'amber' or 'green'),category==giftCategory)
+    end
+    local query=giftQuery:lower()
+    local shown=0
+    for _,product in ipairs(GiftProducts[giftCategory] or {}) do
+        local productData=product
+        local productCategory=giftCategory
+        if query=='' or product.name:lower():find(query,1,true) then
+            shown+=1
+            local card=Instance.new('Frame')
+            card.BackgroundColor3=C.card2
+            card.BorderSizePixel=0
+            card.LayoutOrder=shown
+            card.Parent=giftList
+            -- The grid owns a fixed slot; only its inner surface lifts on hover.
+            local slot=card
+            slot.BackgroundTransparency=1
+            card=Instance.new('Frame')
+            card.Name='ItemCard'
+            card.Size=UDim2.fromScale(1,1)
+            card.BackgroundColor3=C.card2
+            card.BorderSizePixel=0
+            card.Parent=slot
+            corner(card,9)
+            local outline=stroke(card)
+            local liftTween=nil
+            local function hover(inside)
+                if liftTween then liftTween:Cancel() end
+                liftTween=giftTweenService:Create(card,TweenInfo.new(.16,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{
+                    Position=UDim2.fromOffset(0,inside and -3 or 0)
+                })
+                outline.Color=C.border
+                liftTween:Play()
+            end
+            slot.MouseEnter:Connect(function() hover(true) end)
+            slot.MouseLeave:Connect(function() hover(false) end)
+            slot.Destroying:Connect(function()
+                if liftTween then liftTween:Cancel() end
+            end)
+            local art=Instance.new('Frame')
+            art.Name='ItemArtwork'
+            art.Position=UDim2.fromOffset(2,2)
+            art.Size=UDim2.fromOffset(98,81)
+            art.BorderSizePixel=0
+            art.Parent=card
+            corner(art,7)
+            local artColors=GiftArtColors[product.imageKey]
+            giftGradient(art,artColors and artColors[1] or Color3.fromRGB(255,207,103),artColors and artColors[2] or Color3.fromRGB(177,118,40))
+            local icon=Instance.new('ImageLabel')
+            icon.AnchorPoint=Vector2.new(.5,.5)
+            icon.Position=UDim2.fromScale(.5,.5)
+            icon.Size=productCategory=='Pets' and UDim2.fromOffset(62,51) or UDim2.fromOffset(86,71)
+            local imageBounds=GiftArtworkBounds[product.imageKey]
+            if imageBounds then
+                icon.ImageRectOffset=Vector2.new(imageBounds[1],imageBounds[2])
+                icon.ImageRectSize=Vector2.new(imageBounds[3]-imageBounds[1],imageBounds[4]-imageBounds[2])
+            end
+            icon.BackgroundTransparency=1
+            icon.BorderSizePixel=0
+            icon.ScaleType=Enum.ScaleType.Fit
+            icon.Parent=art
+            local fallback=label(icon,'Loading image...',UDim2.fromScale(0,0),UDim2.fromScale(1,1),9,C.w)
+            fallback.Name='GiftImagePlaceholder'
+            fallback.TextWrapped=true
+            fallback.TextXAlignment=Enum.TextXAlignment.Center
+            fallback.TextYAlignment=Enum.TextYAlignment.Center
+            queueGiftImage(icon,productCategory,productData)
+            local name=label(card,product.name,UDim2.fromOffset(102,4),UDim2.new(1,-108,0,38),13)
+            name.TextWrapped=true
+            name.TextYAlignment=Enum.TextYAlignment.Center
+            local rarity=label(card,'DIVINE',UDim2.fromOffset(102,43),UDim2.fromOffset(59,15),10)
+            rarity.BackgroundTransparency=0
+            rarity.BackgroundColor3=Color3.fromRGB(255,234,49)
+            rarity.TextXAlignment=Enum.TextXAlignment.Center
+            corner(rarity,7)
+            label(card,product.rate,UDim2.fromOffset(102,59),UDim2.new(1,-108,0,15),11)
+            local giftButton=button(card,'Send',UDim2.fromOffset(6,86),UDim2.new(1,-12,0,35))
+            giftButton.TextSize=20
+            addGiftButtonSymbol(giftButton,'send-button-symbol')
+            giftButton.MouseButton1Click:Connect(function()
+                selectGiftItem(productData,productCategory)
+            end)
+        end
+    end
+    giftStatus.Text=shown==0 and 'No matching items' or ('Showing '..shown..' '..giftCategory)
+    giftStatus.TextColor3=C.m
+end
+resetGiftFlow=function()
+    cancelGiftSearch()
+    giftSelected=nil
+    giftRecipient=nil
+    giftQty=1
+    giftCategory='Eggs'
+    giftQuery=''
+    giftSearch.Text=''
+    giftRecipientInput.Text=''
+    giftDetailStatus.Text=''
+    giftRecipientAvatar.Image=''
+    giftFoundDisplayName.Text=''
+    giftFoundUsername.Text=''
+    giftList.CanvasPosition=Vector2.zero
+    showGiftCatalog()
+end
+giftSearch:GetPropertyChangedSignal('Text'):Connect(function()
+    giftQuery=giftSearch.Text
+    showGiftCatalog()
+end)
+giftRecipientInput:GetPropertyChangedSignal('Text'):Connect(function()
+    giftRecipient=nil
+    giftDetailStatus.Text=''
+end)
+local function searchGiftRecipient()
+    local username=giftRecipientInput.Text:match('^%s*(.-)%s*$'):gsub('^@+','')
+    if username=='' then
+        giftDetailStatus.Text='Enter a username first'
+        return
+    end
+    if giftBusy or not giftSelected then return end
+    cancelGiftSearch()
+    local serial=giftSearchSerial
+    local selectedAtLookup=giftSelected
+    local startedAt=os.clock()
+    giftBusy=true
+    giftLookup.Active=false
+    giftSearchingTitle.Text='Searching for @'..username
+    setGiftPage('search')
+    task.spawn(function()
+        local ok,userId=pcall(function() return Players:GetUserIdFromNameAsync(username) end)
+        local canonicalName=username
+        local displayName=username
+        local avatar=''
+        if ok and type(userId)=='number' and userId>0 then
+            pcall(function() canonicalName=Players:GetNameFromUserIdAsync(userId) end)
+            displayName=canonicalName
+            -- Public profile metadata includes the separate Roblox display name.
+            pcall(function()
+                local profiles=game:GetService('UserService'):GetUserInfosByUserIdsAsync({userId})
+                local profile=profiles and profiles[1]
+                if profile then
+                    if type(profile.Username)=='string' and profile.Username~='' then canonicalName=profile.Username end
+                    if type(profile.DisplayName)=='string' and profile.DisplayName~='' then displayName=profile.DisplayName end
+                end
+            end)
+            avatar='rbxthumb://type=Avatar&id='..tostring(userId)..'&w=420&h=420'
+            pcall(function()
+                local image=Players:GetUserThumbnailAsync(userId,Enum.ThumbnailType.AvatarThumbnail,Enum.ThumbnailSize.Size420x420)
+                if type(image)=='string' and image~='' then avatar=image end
+            end)
+        end
+        local remaining=3.5-(os.clock()-startedAt)
+        if remaining>0 then task.wait(remaining) end
+        if giftSearchSerial~=serial or not giftGui.Parent or not giftWin.Visible or giftSelected~=selectedAtLookup then return end
+        giftBusy=false
+        giftLookup.Active=true
+        if not ok or type(userId)~='number' or userId<=0 then
+            giftRecipient=nil
+            giftDetailStatus.Text='Player not found. Check the username and try again.'
+            setGiftPage('form')
+            return
+        end
+        giftRecipient={username=canonicalName,displayName=displayName,userId=userId}
+        giftRecipientAvatar.Image=avatar
+        giftFoundDisplayName.Text=displayName
+        giftFoundUsername.Text='@'..canonicalName
+        refreshGiftFoundQuantity()
+        local count=giftSelected.category=='Others' and 1 or giftQty
+        giftFoundSummary.Text=giftSelected.category=='Others' and giftSelected.name or (count..'× '..giftSelected.name)
+        giftPreview.Text='Send'
+        setGiftPage('found')
+    end)
+end
+giftLookup.MouseButton1Click:Connect(searchGiftRecipient)
+giftRecipientInput.FocusLost:Connect(function(enterPressed)
+    if enterPressed and giftWin.Visible and giftPage=='form' then searchGiftRecipient() end
+end)
+giftSearchCancel.MouseButton1Click:Connect(function()
+    cancelGiftSearch()
+    giftDetailStatus.Text=''
+    setGiftPage('form')
+end)
+giftPreview.MouseButton1Click:Connect(function()
+    if not giftSelected or not giftRecipient then return end
+    local count=giftSelected.category=='Others' and 1 or giftQty
+    local function escaped(text)
+        return text:gsub('&','&amp;'):gsub('<','&lt;'):gsub('>','&gt;')
+    end
+    local quantityPrefix=(giftSelected.category=='Others' or giftSelected.bundle) and '' or (count..'× ')
+    giftSentSummary.Text=quantityPrefix..'<font color="#9228ed">'..escaped(giftSelected.name)..'</font>'
+    setGiftPage('sent')
+    startGiftRain(giftSelected)
+end)
+giftSentDone.MouseButton1Click:Connect(function()
+    cancelGiftSearch()
+    giftRecipient=nil
+    giftSelected=nil
+    showGiftCatalog()
+end)
+giftBack.MouseButton1Click:Connect(function()
+    cancelGiftSearch()
+    giftRecipient=nil
+    giftSelected=nil
+    showGiftCatalog()
+end)
+showGiftCatalog()
+
+    end,debug.traceback)
+    if not giftOk then warn('[SAE] Gifting Panel error: '..tostring(giftError)) end
+end)
 
     end,debug.traceback)
     if not artworkOk then warn('[SAE] Inventory artwork error: '..tostring(artworkError)) end
