@@ -7007,81 +7007,6 @@ local function findPetModel(name)
     return best
 end
 
--- Local models for catalog entries without an available pet template.
--- These are original stand-ins, and are only built when the real model is unavailable.
-local function buildFallbackPet(name)
-    local profiles={
-        Unicorn={'horse',rgb(231,224,243),rgb(167,116,213)},
-        Kitsune={'fox',rgb(192,91,53),rgb(249,221,168)},
-        Archangel={'bird',rgb(232,237,243),rgb(198,139,51)},
-        ['World Burner']={'drake',rgb(61,30,48),rgb(223,73,53)},
-        Aetheron={'bird',rgb(77,61,132),rgb(199,173,246)},
-        Cthulhu={'squid',rgb(30,103,103),rgb(111,220,151)},
-        Sabertooth={'cat',rgb(192,110,39),rgb(252,227,173)},
-        ['Skeletal Sabertooth']={'cat',rgb(77,67,89),rgb(211,200,214)},
-        Octophant={'elephant',rgb(84,124,173),rgb(187,157,224)},
-        ['Mecha Scrambler']={'robot',rgb(58,78,92),rgb(86,220,208)},
-    }
-    local profile=profiles[name]
-    if not profile then return nil end
-    local kind,body,accent=profile[1],profile[2],profile[3]
-    local pet=Instance.new('Model')
-    pet.Name=name
-    local root=part(pet,'Root',Vector3.new(.3,.3,.3),body,CFrame.new(),MAT,1)
-    local make=kind=='robot' and part or ball
-    local height=kind=='horse' and 2.1 or 1.65
-    local function shape(label,size,x,y,z,color,tilt)
-        return make(pet,label,Vector3.new(size[1],size[2],size[3]),color,
-            CFrame.new(x,y,z)*CFrame.Angles(tilt or 0,0,0),MAT)
-    end
-
-    shape('Body',{1.65,1.45,2.6},0,height,0,body)
-    shape('Neck',{.85,1.25,.88},0,height+.55,-.66,body)
-    shape('Head',{1.26,1.03,1.2},0,height+1,-1.03,body)
-    shape('Muzzle',{.8,.44,.69},0,height+.83,-1.56,accent)
-
-    for _,side in ipairs({-1,1}) do
-        for _,z in ipairs({-.76,.77}) do
-            shape('Leg',{.42,height,.52},side*.52,height*.5,z,body)
-            shape('Foot',{.57,.38,.67},side*.52,.21,z-.13,accent)
-        end
-        shape('Eye',{.18,.18,.13},side*.37,height+1.12,-1.56,rgb(16,23,37))
-        if kind=='horse' or kind=='fox' or kind=='cat' then
-            wedge(pet,'Ear',Vector3.new(.26,.45,.34),accent,
-                CFrame.new(side*.4,height+1.56,-1.05)*CFrame.Angles(0,0,-side*.24),MAT)
-        end
-        if kind=='bird' or kind=='drake' then
-            for feather=1,3 do
-                wedge(pet,'Wing Feather',Vector3.new(.53,1.45,.86),feather==1 and body or accent,
-                    CFrame.new(side*(.83+feather*.37),height+.24+feather*.22,.35)
-                    *CFrame.Angles(0,side*.29,side*.64),MAT)
-            end
-        elseif kind=='elephant' then
-            shape('Ear',{.63,.97,.29},side*.7,height+.93,-.87,accent)
-        elseif kind=='cat' then
-            wedge(pet,'Fang',Vector3.new(.16,.38,.2),accent,
-                CFrame.new(side*.28,height+.55,-1.7)*CFrame.Angles(0,0,math.pi),MAT)
-        end
-    end
-    if kind=='horse' then
-        wedge(pet,'Horn',Vector3.new(.31,.83,.31),accent,
-            CFrame.new(0,height+1.73,-1.45)*CFrame.Angles(-.35,0,0),MAT)
-    elseif kind=='squid' or kind=='elephant' then
-        local count=kind=='squid' and 4 or 1
-        for i=1,count do
-            local x=(i-(count+1)*.5)*.23
-            shape('Trunk',{.23,1.05,.27},x,height+.35,-1.58,accent,-.3)
-            shape('Trunk Tip',{.25,.33,.28},x,height-.03,-1.8,accent)
-        end
-    elseif kind=='robot' then
-        shape('Antenna',{.15,.68,.15},0,height+1.65,-1.13,accent)
-        shape('Status Light',{.45,.2,.16},0,height+1.72,-1.19,accent)
-    end
-    shape('Tail',{.38,kind=='fox' and 1.5 or 1.05,.44},0,height+.16,1.35,accent,.84)
-    pet:SetAttribute('SAE_LOCAL_PET_FALLBACK',true)
-    return finalize(pet,root)
-end
-
 local function buildModel(cat,name)
     if cat=='Star' and name=='Star' then local m=star(); fit(m,7.5); return m,false end
     if name=="Ben's Treadmill" then return customTreadmill(name,false),false end
@@ -7099,9 +7024,7 @@ local function buildModel(cat,name)
         end
         local m=clone(findPetModel(name),name)
         if m then fit(m,16); return m,true end
-        m=buildFallbackPet(name)
-        if m then fit(m,16) end
-        return m,false
+        return nil,false
     end
     local m=clone(source(cat,name),name)
     if m then fit(m,cat=='Eggs' and 10.5 or 7.5); return m,true end
@@ -8185,7 +8108,6 @@ spawnTool=function(cat,name,restoreId,silent)
     end
     if not silent then showInventoryToast(name) end
     return true,(isTreadmill and 'Custom 3D treadmill') or (cat=='Eggs' and '3D reference model')
-        or (m:GetAttribute('SAE_LOCAL_PET_FALLBACK') and 'Local preview model')
         or (exact and 'Exact loaded 3D model' or 'True 3D reference build')
 end
 
@@ -8200,7 +8122,7 @@ gui.Destroying:Connect(function()
     table.clear(preparedModels)
 end)
 local StarterGui=game:GetService('StarterGui')
-pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack,true) end)
+pcall(function()StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack,false)end)
 local launcher=button(gui,'ITEMS',UDim2.new(0,12,.5,-20),UDim2.fromOffset(74,38))
 local win=Instance.new('Frame')win.AnchorPoint=Vector2.new(.5,.5)win.Size=UDim2.fromOffset(410,350)win.Position=UDim2.fromScale(.5,.5)win.BackgroundColor3=C.bg win.BorderSizePixel=0 win.Visible=false win.Parent=gui corner(win,13)stroke(win,.1)local winScale=Instance.new('UIScale')winScale.Scale=.575 winScale.Parent=win
 local head=Instance.new('Frame')head.Size=UDim2.new(1,0,0,62)head.BackgroundColor3=C.head head.BorderSizePixel=0 head.Parent=win corner(head,13)
