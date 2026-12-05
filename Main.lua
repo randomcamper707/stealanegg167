@@ -6963,11 +6963,73 @@ local function inventoryStar()
         end
     end
 end
+-- Only use pet models available through the normal Roblox data model.
+local function findPetModel(name)
+    local want={}
+    for _,alias in ipairs(Aliases[name] or {name}) do
+        local key=norm(alias)
+        want[key]=true
+        want[key..'pet']=true
+        want[key..'model']=true
+        want[key..'petmodel']=true
+    end
+
+    local best,bestScore=nil,0
+    for _,root in ipairs({RS,workspace}) do
+        for i,object in ipairs(root:GetDescendants()) do
+            if (object:IsA('Model') or object:IsA('Tool')) and object.Archivable
+                and not object:IsDescendantOf(Placed)
+                and not (P.Character and object:IsDescendantOf(P.Character)) then
+                local nameKey=norm(object.Name)
+                local ancestor=object.Parent
+                local egg=nameKey:match('egg$')~=nil or nameKey:match('eggmodel$')~=nil
+                while not egg and ancestor and ancestor~=root do
+                    local key=norm(ancestor.Name)
+                    egg=(ancestor:IsA('Model') or ancestor:IsA('Tool')) and key:match('egg$')~=nil
+                    ancestor=ancestor.Parent
+                end
+                local matched=want[nameKey] or want[norm(object:GetAttribute('PetName'))]
+                    or want[norm(object:GetAttribute('DisplayName'))] or want[norm(object:GetAttribute('ItemName'))]
+                if not egg and matched and object:FindFirstChildWhichIsA('BasePart',true) then
+                    local score=(root==RS and 200 or 0)+(want[nameKey] and 100 or 10)
+                    local ancestor=object.Parent
+                    while ancestor and ancestor~=root do
+                        local key=norm(ancestor.Name)
+                        if key=='pets' or key=='petmodels' then score+=100; break end
+                        ancestor=ancestor.Parent
+                    end
+                    if score>bestScore then best,bestScore=object,score end
+                end
+            end
+            if i%1500==0 then task.wait() end
+        end
+    end
+    return best
+end
+
 local function buildModel(cat,name)
     if cat=='Star' and name=='Star' then local m=star(); fit(m,7.5); return m,false end
     if name=="Ben's Treadmill" then return customTreadmill(name,false),false end
     if name=="Brocodile's Treadmill" then return customTreadmill(name,true),false end
-    if cat=='Eggs' and EGG_DESIGNS[name] then local m=buildSculptedEgg(name) if m then return m,false end end if cat=='Pets' and (name=='Night Flame' or name=='Luminous Cthulhu') then local f=Built[name] if f then local m=f() fit(m,16) return m,false end end local src=source(cat,name)if src then local m=clone(src,name)if m then fit(m,cat=='Pets'and 16 or cat=='Eggs'and 10.5 or 7.5)return m,true end end local f=Built[name]if f then local m=f()fit(m,cat=='Pets'and 16 or cat=='Eggs'and 10.5 or 7.5)return m,false end return nil,false end
+
+    local builder=Built[name]
+    if cat=='Eggs' and builder then
+        local m=builder()
+        if m then return m,false end
+    elseif cat=='Pets' then
+        if builder then
+            local m=builder()
+            fit(m,16)
+            return m,false
+        end
+        local m=clone(findPetModel(name),name)
+        if m then fit(m,16); return m,true end
+        return nil,false
+    end
+    local m=clone(source(cat,name),name)
+    if m then fit(m,cat=='Eggs' and 10.5 or 7.5); return m,true end
+    return nil,false
+end
 -- Keep the prepared geometry between spawns; each Tool receives its own clone.
 local preparedModels={}
 local preparingModels={}
@@ -7975,15 +8037,17 @@ spawnTool=function(cat,name,restoreId,silent)
     end
     if restoreId and findSavedTool(restoreId) then return true,"Already restored" end
 
-    -- Pet and treadmill artwork is optional. Add it after the Tool is in the Backpack.
-    local optionalIcon=cat=='Pets' or name=="Ben's Treadmill" or name=="Brocodile's Treadmill"
-    local image
-    if not optionalIcon then
-        image=itemImage(cat,name)
-        if not image then return false,'Exact item image is not ready' end
-    end
     local m,exact=model(cat,name)
-    if not m then return false,'No 3D model available' end
+    if not m then
+        return false,cat=='Pets' and 'No matching pet model is available in this session' or 'No 3D model available'
+    end
+    local isTreadmill=m:GetAttribute('SAE_TREADMILL')
+    local image=iconCache[cat..'|'..name]
+    if isTreadmill and not image then
+        -- Inventory slots can read the icon as soon as the Tool is added.
+        local ok,asset=pcall(itemImage,cat,name)
+        if ok then image=asset end
+    end
 
     local t=Instance.new('Tool')
     t.Name=name
@@ -8001,7 +8065,6 @@ spawnTool=function(cat,name,restoreId,silent)
     local h=part(t,'Handle',Vector3.new(.45,.45,.45),Color3.new(),CFrame.new(),MAT,1)
     h.CanQuery=false
 
-    local isTreadmill=m:GetAttribute('SAE_TREADMILL')
     if isTreadmill then
         t.ToolTip='Equip and click a flat floor to place this treadmill.'
         t.Grip=CFrame.new(0,-.5,0)
@@ -8029,7 +8092,7 @@ spawnTool=function(cat,name,restoreId,silent)
     end
     t.Parent=bag
     SavedInventory[id]={category=cat,name=name}
-    if optionalIcon then
+    if not image then
         task.defer(function()
             local ok,asset=pcall(itemImage,cat,name)
             if ok and asset and t.Parent then
@@ -8251,6 +8314,9 @@ E.SAE_STEP_ICON_RESOLVER=function()
     return image
 end
 task.spawn(function() pcall(E.SAE_STEP_ICON_RESOLVER) end)
+for _,name in ipairs({"Ben's Treadmill","Brocodile's Treadmill"}) do
+    task.defer(function() pcall(itemImage,'Star',name) end)
+end
 
 task.spawn(function()
     local giftOk,giftError=xpcall(function()
