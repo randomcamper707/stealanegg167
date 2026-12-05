@@ -5760,6 +5760,7 @@ task.spawn(function()
 local E=(getgenv and getgenv()) or _G
 E.SAE_V7=true
 E.SAE_ITEM_ICON_RESOLVER=nil
+E.SAE_ITEM_ICON_KEY=nil
 
 local Players=game:GetService('Players')
 local RS=game:GetService('ReplicatedStorage')
@@ -6963,48 +6964,117 @@ local function inventoryStar()
         end
     end
 end
--- Only use pet models available through the normal Roblox data model.
+-- Resolve original pet assets by catalog identity, including assets stored under rig IDs.
 local function findPetModel(name)
     local want={}
     for _,alias in ipairs(Aliases[name] or {name}) do
         local key=norm(alias)
-        want[key]=true
-        want[key..'pet']=true
-        want[key..'model']=true
-        want[key..'petmodel']=true
-    end
-
-    local best,bestScore=nil,0
-    for _,root in ipairs({RS,workspace}) do
-        for i,object in ipairs(root:GetDescendants()) do
-            if (object:IsA('Model') or object:IsA('Tool')) and object.Archivable
-                and not object:IsDescendantOf(Placed)
-                and not (P.Character and object:IsDescendantOf(P.Character)) then
-                local nameKey=norm(object.Name)
-                local ancestor=object.Parent
-                local egg=nameKey:match('egg$')~=nil or nameKey:match('eggmodel$')~=nil
-                while not egg and ancestor and ancestor~=root do
-                    local key=norm(ancestor.Name)
-                    egg=(ancestor:IsA('Model') or ancestor:IsA('Tool')) and key:match('egg$')~=nil
-                    ancestor=ancestor.Parent
-                end
-                local matched=want[nameKey] or want[norm(object:GetAttribute('PetName'))]
-                    or want[norm(object:GetAttribute('DisplayName'))] or want[norm(object:GetAttribute('ItemName'))]
-                if not egg and matched and object:FindFirstChildWhichIsA('BasePart',true) then
-                    local score=(root==RS and 200 or 0)+(want[nameKey] and 100 or 10)
-                    local ancestor=object.Parent
-                    while ancestor and ancestor~=root do
-                        local key=norm(ancestor.Name)
-                        if key=='pets' or key=='petmodels' then score+=100; break end
-                        ancestor=ancestor.Parent
-                    end
-                    if score>bestScore then best,bestScore=object,score end
-                end
-            end
-            if i%1500==0 then task.wait() end
+        for _,variant in ipairs({key,key..'pet',key..'model',key..'petmodel','pet'..key}) do
+            want[variant]=true
         end
     end
-    return best
+    local models=RS:FindFirstChild('AssetModels')
+    local candidates,rigKeys={},{}
+    local fields={'PetName','DisplayName','ItemName','CatalogName'}
+    local function field(o,key)
+        local value=o:GetAttribute(key)
+        if (type(value)=='string' and value~='') or type(value)=='number' then return value end
+        local child=o:FindFirstChild(key)
+        return child and child:IsA('StringValue') and child.Value or nil
+    end
+    local function named(o)
+        if want[norm(o.Name)] then return true end
+        for _,key in ipairs(fields) do
+            if want[norm(field(o,key))] then return true end
+        end
+        return false
+    end
+    local function usable(o)
+        if not o or not (o:IsA('Model') or o:IsA('Tool')) or not o.Archivable then return false end
+        if not (o:IsDescendantOf(RS) or o:IsDescendantOf(workspace)) then return false end
+        if o:IsDescendantOf(Placed) or (P.Character and o:IsDescendantOf(P.Character)) then return false end
+        if not o:FindFirstChildWhichIsA('BasePart',true) then return false end
+        local p=o
+        while p and p~=RS and p~=workspace do
+            local key=norm(p.Name)
+            if key:match('egg$') or key:match('eggmodel$') or key=='eggs' then return false end
+            p=p.Parent
+        end
+        return true
+    end
+    local function offer(o,rank)
+        if usable(o) then candidates[o]=math.max(candidates[o] or 0,rank) end
+    end
+    local function readCatalog(o)
+        if o:IsA('StringValue') and want[norm(o.Value)] then
+            rigKeys[norm(o.Name)]=true
+        end
+        if not named(o) then return end
+        if o:IsA('ObjectValue') then
+            offer(o.Value,500)
+        elseif o:IsA('StringValue') then
+            local key=norm(o.Value)
+            if key~='' then rigKeys[key]=true end
+        end
+        for _,key in ipairs({'AssetModel','Rig','Model','Template'}) do
+            local link=o:FindFirstChild(key)
+            if link and link:IsA('ObjectValue') then offer(link.Value,500) end
+        end
+        for _,key in ipairs({'Category','ModelName','RigName','RigId','AssetModel'}) do
+            local value=norm(field(o,key))
+            if value~='' then rigKeys[value]=true end
+        end
+    end
+    local function consider(o,rank)
+        if o:IsA('Model') or o:IsA('Tool') then
+            offer(o,rank)
+        elseif o:IsA('Folder') then
+            local only=nil
+            for _,child in ipairs(o:GetChildren()) do
+                if usable(child) then
+                    if only then return end -- A folder with variants needs an explicit model link.
+                    only=child
+                end
+            end
+            offer(only,rank)
+        end
+    end
+    local function scan(root,visit)
+        if not root then return end
+        for i,o in ipairs(root:GetDescendants()) do
+            visit(o)
+            if i%1200==0 then task.wait() end
+        end
+    end
+
+    scan(RS,function(o)
+        readCatalog(o)
+        if named(o) then consider(o,300) end
+    end)
+    scan(models,function(o)
+        if rigKeys[norm(o.Name)] or named(o) then consider(o,450) end
+    end)
+    local function tryCandidates()
+        local ordered={}
+        for object,rank in pairs(candidates) do
+            table.insert(ordered,{object=object,rank=rank,path=object:GetFullName()})
+        end
+        table.sort(ordered,function(a,b)
+            if a.rank~=b.rank then return a.rank>b.rank end
+            return a.path<b.path
+        end)
+        for _,entry in ipairs(ordered) do
+            local model=clone(entry.object,name)
+            if model then return model end
+        end
+    end
+    local exact=tryCandidates()
+    if exact then return exact end
+    table.clear(candidates)
+    scan(workspace,function(o)
+        if named(o) then consider(o,100) end
+    end)
+    return tryCandidates()
 end
 
 local function buildModel(cat,name)
@@ -7022,7 +7092,7 @@ local function buildModel(cat,name)
             fit(m,16)
             return m,false
         end
-        local m=clone(findPetModel(name),name)
+        local m=findPetModel(name)
         if m then fit(m,16); return m,true end
         return nil,false
     end
@@ -8298,20 +8368,38 @@ local function giftImages(category,product)
     GiftImageAssets[key]=result
     return result
 end
--- Inventory and Gifting share these exact repository PNGs; no world textures.
+-- Keep inventory image identity separate from the gifting tab's display names.
 local inventoryProducts={}
 for category,products in pairs(GiftProducts) do
     for _,product in ipairs(products) do
-        inventoryProducts[product.model]={category=category,product=product}
-        inventoryProducts[product.name]={category=category,product=product}
+        inventoryProducts[norm(product.name)]={category=category,product=product}
+        if product.model~='Star' then
+            inventoryProducts[norm(product.model)]={category=category,product=product}
+        end
     end
 end
-inventoryProducts.Star={category='Others',product={imageKey='1-star'}}
-inventoryProducts["Ben's Treadmill"]={category='Others',product={imageKey='ben-treadmill'}}
-inventoryProducts["Brocodile's Treadmill"]={category='Others',product={imageKey='brockodile-treadmill'}}
+inventoryProducts.star={category='Others',product={imageKey='1-star'}}
+local ben=inventoryProducts.bentreadmill
+local broc=inventoryProducts.brockodiletreadmill
+inventoryProducts.benstreadmill=ben
+inventoryProducts.brocodilestreadmill=broc
+inventoryProducts.brocodiletreadmill=broc
+inventoryProducts.brockodilestreadmill=broc
+E.SAE_ITEM_ICON_KEY=function(name)
+    local entry=inventoryProducts[norm(name)]
+    return entry and entry.product.imageKey
+end
 E.SAE_ITEM_ICON_RESOLVER=function(name)
-    local entry=inventoryProducts[name]
+    local entry=inventoryProducts[norm(name)]
     if not entry then return nil end
+    -- Use a Roblox asset ID when the place supplies one for this exact catalog item.
+    local iconFolder=RS:FindFirstChild('ItemIcons')
+    local icon=iconFolder and (iconFolder:FindFirstChild(entry.product.imageKey)
+        or iconFolder:FindFirstChild(entry.product.model or name))
+    if icon and icon:IsA('StringValue') then
+        local value=imageContent(icon.Value)
+        if value then return value end
+    end
     return giftImages(entry.category,entry.product)
 end
 E.SAE_STEP_ICON_ASSET=nil
@@ -9753,6 +9841,98 @@ local function exactIcon(name)
     if ok and type(image)=='string' and image~='' then return image end
 end
 
+-- Update an existing inventory slot only when it identifies the same catalog item.
+local function inventoryName(value)
+    return tostring(value or ''):lower():gsub('[^%w]','')
+end
+
+local inventoryRoots={hotbar=true,hotbarframe=true,hotbargui=true,inventory=true,
+    inventoryframe=true,inventorygui=true,backpack=true,backpackgui=true,toolbar=true}
+local inventoryIconNames={icon=true,itemicon=true,thumbnail=true,itemimage=true}
+local inventoryLabelNames={itemname=true,toolname=true,name=true,label=true}
+local originalSlotImages=setmetatable({},{__mode='k'})
+local inventoryUpdateQueued=false
+
+local function hasInventoryRoot(node)
+    while node and node~=playerGui do
+        if inventoryRoots[inventoryName(node.Name)] then return true end
+        node=node.Parent
+    end
+    return false
+end
+
+local function slotAsset(slot,icons,tools,keyFor)
+    for _,referenceName in ipairs({'Tool','ItemTool'}) do
+        local reference=slot:FindFirstChild(referenceName)
+        if reference and reference:IsA('ObjectValue') then
+            return tools[reference.Value] -- An explicit reference always takes precedence.
+        end
+    end
+    local name=slot:GetAttribute('ItemName') or slot:GetAttribute('ToolName')
+    if not name and slot:IsA('TextButton') then name=slot.Text end
+    local key=keyFor(name)
+    for _,child in ipairs(slot:GetChildren()) do
+        if (child:IsA('TextLabel') or child:IsA('TextButton')) and inventoryLabelNames[inventoryName(child.Name)] then
+            local childKey=keyFor(child.Text)
+            if key and childKey and key~=childKey then return nil end
+            key=key or childKey
+        end
+    end
+    return key and icons[key] or nil
+end
+
+local function refreshExistingInventoryIcons()
+    inventoryUpdateQueued=false
+    local keyFor=((getgenv and getgenv()) or _G).SAE_ITEM_ICON_KEY
+    if type(keyFor)~='function' then return end
+    local icons,tools={},{}
+    local function collect(container)
+        if not container then return end
+        for _,tool in ipairs(container:GetChildren()) do
+            if tool:IsA('Tool') and tool:GetAttribute('SAE_V7_TOOL') then
+                local key=keyFor(tool:GetAttribute('SAE_INVENTORY_NAME') or tool.Name)
+                local asset=tool:GetAttribute('SAE_EXACT_REFERENCE_ICON')
+                if key and type(asset)=='string' and asset~='' and tool.TextureId==asset then
+                    tools[tool]=asset
+                    icons[key]=asset
+                end
+            end
+        end
+    end
+    collect(backpack)
+    collect(player.Character)
+    for _,image in ipairs(playerGui:GetDescendants()) do
+        if (image:IsA('ImageLabel') or image:IsA('ImageButton')) and inventoryIconNames[inventoryName(image.Name)]
+            and hasInventoryRoot(image.Parent) then
+            local asset=slotAsset(image.Parent,icons,tools,keyFor)
+            local previous=originalSlotImages[image]
+            if asset then
+                if not previous or image.Image~=previous.applied then
+                    previous={image=image.Image,offset=image.ImageRectOffset,size=image.ImageRectSize}
+                    originalSlotImages[image]=previous
+                end
+                previous.applied=asset
+                image.ImageRectOffset=Vector2.zero
+                image.ImageRectSize=Vector2.zero
+                image.Image=asset
+            elseif previous then
+                if image.Image==previous.applied then
+                    image.Image=previous.image
+                    image.ImageRectOffset=previous.offset
+                    image.ImageRectSize=previous.size
+                end
+                originalSlotImages[image]=nil
+            end
+        end
+    end
+end
+
+local function queueInventoryIconUpdate()
+    if inventoryUpdateQueued then return end
+    inventoryUpdateQueued=true
+    task.defer(refreshExistingInventoryIcons)
+end
+
 local function applyIcon(tool)
     if not tool or not tool:IsA('Tool') or not tool.Parent then return end
     if not tool:GetAttribute('SAE_V7_TOOL') then return end
@@ -9763,6 +9943,7 @@ local function applyIcon(tool)
     if image and tool.Parent then
         if tool.TextureId~=image then tool.TextureId=image end
         tool:SetAttribute('SAE_EXACT_REFERENCE_ICON',image)
+        queueInventoryIconUpdate()
     end
 end
 
@@ -9820,8 +10001,14 @@ local function showStar(tool)
     img.Parent=gui
 end
 
+local watchedTools=setmetatable({},{__mode='k'})
 local function bindTool(tool)
     if not tool or not tool:IsA('Tool') or not VALID[tool.Name] then return end
+    if tool:GetAttribute('SAE_V7_TOOL') and not watchedTools[tool] then
+        watchedTools[tool]=true
+        tool:GetAttributeChangedSignal('SAE_EXACT_REFERENCE_ICON'):Connect(queueInventoryIconUpdate)
+        tool.AncestryChanged:Connect(queueInventoryIconUpdate)
+    end
     applyIcon(tool)
 
     if tool.Name=='Star' and not tool:GetAttribute('SAE_STAR_VISIBILITY_BOUND') then
@@ -9874,6 +10061,23 @@ local function resizeItemsPanel(gui)
         end
     end
 end
+
+local function watchInventoryControl(object)
+    local name=inventoryName(object.Name)
+    if not hasInventoryRoot(object.Parent) then return end
+    if (object:IsA('TextLabel') or object:IsA('TextButton')) and inventoryLabelNames[name] then
+        object:GetPropertyChangedSignal('Text'):Connect(queueInventoryIconUpdate)
+        queueInventoryIconUpdate()
+    elseif (object:IsA('ImageLabel') or object:IsA('ImageButton')) and inventoryIconNames[name] then
+        queueInventoryIconUpdate()
+    elseif object:IsA('ObjectValue') and (name=='tool' or name=='itemtool') then
+        object:GetPropertyChangedSignal('Value'):Connect(queueInventoryIconUpdate)
+        queueInventoryIconUpdate()
+    end
+end
+
+playerGui.DescendantAdded:Connect(watchInventoryControl)
+for _,object in ipairs(playerGui:GetDescendants()) do watchInventoryControl(object) end
 
 local existing=playerGui:FindFirstChild('SAE_ITEMS_V7')
 if existing then resizeItemsPanel(existing) end
