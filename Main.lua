@@ -8510,6 +8510,61 @@ end
 
 task.spawn(function()
     local giftOk,giftError=xpcall(function()
+-- Use the December 1 artwork cache for gifting, independently of the inventory.
+local GiftImageAssets={}
+local GiftImagePending={}
+local GiftImageRetryAt={}
+local GiftPngSignature=string.char(137,80,78,71,13,10,26,10)
+local function giftImages(category,product)
+    local key=product.imageKey
+    if GiftImageAssets[key] then return GiftImageAssets[key] end
+    local entry=GiftImageData[key]
+    if not entry then return nil end
+    if GiftImageRetryAt[key] and os.clock()<GiftImageRetryAt[key] then return nil end
+    if GiftImagePending[key] then
+        local started=os.clock()
+        while GiftImagePending[key] and os.clock()-started<15 do task.wait(.05) end
+        return GiftImageAssets[key]
+    end
+    GiftImagePending[key]=true
+    local ok,result=pcall(function()
+        local register=(type(getcustomasset)=='function' and getcustomasset)
+            or (type(getsynasset)=='function' and getsynasset)
+        assert(type(writefile)=='function' and register,
+            'Exact artwork requires writefile and getcustomasset/getsynasset')
+        local function valid(raw)
+            return type(raw)=='string' and #raw==entry.byteLength and raw:sub(1,8)==GiftPngSignature
+        end
+        local raw=nil
+        if type(readfile)=='function' then
+            local cached,value=pcall(readfile,entry.fileName)
+            if cached and valid(value) then raw=value end
+        end
+        if not raw then
+            for attempt=1,2 do
+                local downloaded,value=pcall(function()
+                    return game:HttpGet(GiftImageBase..entry.path)
+                end)
+                if downloaded and valid(value) then raw=value break end
+                if attempt<2 then task.wait(.25) end
+            end
+            assert(valid(raw),'Could not download PNG artwork: '..key)
+            writefile(entry.fileName,raw)
+        end
+        local asset=register(entry.fileName)
+        assert(type(asset)=='string' and asset~='','Could not register PNG artwork: '..key)
+        return asset
+    end)
+    GiftImagePending[key]=nil
+    if not ok then
+        GiftImageRetryAt[key]=os.clock()+3
+        warn('[SAE] Artwork '..key..': '..tostring(result))
+        return nil
+    end
+    GiftImageRetryAt[key]=nil
+    GiftImageAssets[key]=result
+    return result
+end
 -- ===== GIFTING PANEL (preview only; no client-side item transfer) =====
 -- This palette is scoped to Gifting Panel; the other panels keep their own theme.
 local C={bg=Color3.fromRGB(47,211,246),head=Color3.fromRGB(69,229,28),card=Color3.fromRGB(255,254,237),card2=Color3.fromRGB(255,255,250),border=Color3.fromRGB(18,26,37),p=Color3.fromRGB(65,235,17),p2=Color3.fromRGB(104,247,39),w=Color3.fromRGB(13,20,31),m=Color3.fromRGB(81,100,119),g=Color3.fromRGB(26,126,22),o=Color3.fromRGB(104,93,52),r=Color3.fromRGB(180,40,42)}
