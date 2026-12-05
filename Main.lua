@@ -7970,15 +7970,78 @@ Gui.Destroying:Connect(function()
 end)
 
 spawnTool=function(cat,name,restoreId,silent)
-if not inventoryCharacterReady() then return false,"Character is respawning. Try again when it is ready." end
-if restoreId and findSavedTool(restoreId) then return true,"Already restored" end
-local image=itemImage(cat,name) if not image then return false,'Exact item image is not ready'end local m,exact=model(cat,name)if not m then return false,'No 3D model available'end local t=Instance.new('Tool')t.Name=name t.TextureId=image t:SetAttribute('SAE_EXACT_REFERENCE_ICON',image) t.RequiresHandle=true t.CanBeDropped=false t:SetAttribute('SAE_V7_TOOL',true)t:SetAttribute('SAE_ID',restoreId or Http:GenerateGUID(false))t:SetAttribute('SAE_INVENTORY_CATEGORY',cat)t:SetAttribute('SAE_INVENTORY_NAME',name)local h=part(t,'Handle',Vector3.new(.45,.45,.45),Color3.new(),CFrame.new(),MAT,1)h.CanQuery=false if m:GetAttribute('SAE_TREADMILL') then
-    t.ToolTip='Equip and click a flat floor to place this treadmill.'
-    t.Grip=CFrame.new(0,-.5,0)
-    weld(t,m,CFrame.new(0,-1.2,-7.2))
-    treadmillRuntime:Watch(m)
-    t.Activated:Connect(function() if t.Parent==P.Character then place(t,m) end end)
-elseif cat=='Eggs'then t.Grip=CFrame.new(0,-.1,-.25)*CFrame.Angles(math.rad(-12),math.rad(180),0)weld(t,m,CFrame.new(0,.45,-.75)*CFrame.Angles(0,math.rad(180),0))elseif cat=='Star'then t.Grip=CFrame.new(0,0,0)*CFrame.Angles(0,math.rad(180),0)weld(t,m,CFrame.new(0,.5,-1.55)*CFrame.Angles(0,math.rad(180),0))else weld(t,m,CFrame.new(0,2,-4.4))t.Activated:Connect(function()if t.Parent==P.Character then place(t,m)end end)end local bag=currentBackpack() if not bag or not inventoryCharacterReady() then t:Destroy();return false,"Character is respawning. Try again shortly." end t.Parent=bag SavedInventory[t:GetAttribute("SAE_ID")]={category=cat,name=name} if not silent then showInventoryToast(name) end return true,(m:GetAttribute('SAE_TREADMILL') and 'Custom 3D treadmill') or (cat=='Eggs' and '3D reference model') or (exact and 'Exact loaded 3D model' or 'True 3D reference build')end
+    if not inventoryCharacterReady() then
+        return false,"Character is respawning. Try again when it is ready."
+    end
+    if restoreId and findSavedTool(restoreId) then return true,"Already restored" end
+
+    -- Pet and treadmill artwork is optional. Add it after the Tool is in the Backpack.
+    local optionalIcon=cat=='Pets' or name=="Ben's Treadmill" or name=="Brocodile's Treadmill"
+    local image
+    if not optionalIcon then
+        image=itemImage(cat,name)
+        if not image then return false,'Exact item image is not ready' end
+    end
+    local m,exact=model(cat,name)
+    if not m then return false,'No 3D model available' end
+
+    local t=Instance.new('Tool')
+    t.Name=name
+    if image then
+        t.TextureId=image
+        t:SetAttribute('SAE_EXACT_REFERENCE_ICON',image)
+    end
+    t.RequiresHandle=true
+    t.CanBeDropped=false
+    t:SetAttribute('SAE_V7_TOOL',true)
+    local id=restoreId or Http:GenerateGUID(false)
+    t:SetAttribute('SAE_ID',id)
+    t:SetAttribute('SAE_INVENTORY_CATEGORY',cat)
+    t:SetAttribute('SAE_INVENTORY_NAME',name)
+    local h=part(t,'Handle',Vector3.new(.45,.45,.45),Color3.new(),CFrame.new(),MAT,1)
+    h.CanQuery=false
+
+    local isTreadmill=m:GetAttribute('SAE_TREADMILL')
+    if isTreadmill then
+        t.ToolTip='Equip and click a flat floor to place this treadmill.'
+        t.Grip=CFrame.new(0,-.5,0)
+        weld(t,m,CFrame.new(0,-1.2,-7.2))
+        treadmillRuntime:Watch(m)
+    elseif cat=='Eggs' then
+        t.Grip=CFrame.new(0,-.1,-.25)*CFrame.Angles(math.rad(-12),math.rad(180),0)
+        weld(t,m,CFrame.new(0,.45,-.75)*CFrame.Angles(0,math.rad(180),0))
+    elseif cat=='Star' then
+        t.Grip=CFrame.Angles(0,math.rad(180),0)
+        weld(t,m,CFrame.new(0,.5,-1.55)*CFrame.Angles(0,math.rad(180),0))
+    else
+        weld(t,m,CFrame.new(0,2,-4.4))
+    end
+    if isTreadmill or cat=='Pets' then
+        t.Activated:Connect(function()
+            if t.Parent==P.Character then place(t,m) end
+        end)
+    end
+
+    local bag=currentBackpack()
+    if not bag or not inventoryCharacterReady() then
+        t:Destroy()
+        return false,"Character is respawning. Try again shortly."
+    end
+    t.Parent=bag
+    SavedInventory[id]={category=cat,name=name}
+    if optionalIcon then
+        task.defer(function()
+            local ok,asset=pcall(itemImage,cat,name)
+            if ok and asset and t.Parent then
+                t.TextureId=asset
+                t:SetAttribute('SAE_EXACT_REFERENCE_ICON',asset)
+            end
+        end)
+    end
+    if not silent then showInventoryToast(name) end
+    return true,(isTreadmill and 'Custom 3D treadmill') or (cat=='Eggs' and '3D reference model')
+        or (exact and 'Exact loaded 3D model' or 'True 3D reference build')
+end
 
 local C={bg=rgb(8,8,14),head=rgb(15,11,23),card=rgb(24,18,34),card2=rgb(37,25,50),border=rgb(84,57,110),p=rgb(142,51,236),p2=rgb(184,83,255),w=Color3.new(1,1,1),m=rgb(168,162,181),g=rgb(105,245,135),o=rgb(255,188,82),r=rgb(255,90,90)}
 local function corner(o,r)local x=Instance.new('UICorner')x.CornerRadius=UDim.new(0,r or 8)x.Parent=o end
