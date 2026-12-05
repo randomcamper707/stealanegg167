@@ -7007,6 +7007,81 @@ local function findPetModel(name)
     return best
 end
 
+-- Local models for catalog entries without an available pet template.
+-- These are original stand-ins, and are only built when the real model is unavailable.
+local function buildFallbackPet(name)
+    local profiles={
+        Unicorn={'horse',rgb(231,224,243),rgb(167,116,213)},
+        Kitsune={'fox',rgb(192,91,53),rgb(249,221,168)},
+        Archangel={'bird',rgb(232,237,243),rgb(198,139,51)},
+        ['World Burner']={'drake',rgb(61,30,48),rgb(223,73,53)},
+        Aetheron={'bird',rgb(77,61,132),rgb(199,173,246)},
+        Cthulhu={'squid',rgb(30,103,103),rgb(111,220,151)},
+        Sabertooth={'cat',rgb(192,110,39),rgb(252,227,173)},
+        ['Skeletal Sabertooth']={'cat',rgb(77,67,89),rgb(211,200,214)},
+        Octophant={'elephant',rgb(84,124,173),rgb(187,157,224)},
+        ['Mecha Scrambler']={'robot',rgb(58,78,92),rgb(86,220,208)},
+    }
+    local profile=profiles[name]
+    if not profile then return nil end
+    local kind,body,accent=profile[1],profile[2],profile[3]
+    local pet=Instance.new('Model')
+    pet.Name=name
+    local root=part(pet,'Root',Vector3.new(.3,.3,.3),body,CFrame.new(),MAT,1)
+    local make=kind=='robot' and part or ball
+    local height=kind=='horse' and 2.1 or 1.65
+    local function shape(label,size,x,y,z,color,tilt)
+        return make(pet,label,Vector3.new(size[1],size[2],size[3]),color,
+            CFrame.new(x,y,z)*CFrame.Angles(tilt or 0,0,0),MAT)
+    end
+
+    shape('Body',{1.65,1.45,2.6},0,height,0,body)
+    shape('Neck',{.85,1.25,.88},0,height+.55,-.66,body)
+    shape('Head',{1.26,1.03,1.2},0,height+1,-1.03,body)
+    shape('Muzzle',{.8,.44,.69},0,height+.83,-1.56,accent)
+
+    for _,side in ipairs({-1,1}) do
+        for _,z in ipairs({-.76,.77}) do
+            shape('Leg',{.42,height,.52},side*.52,height*.5,z,body)
+            shape('Foot',{.57,.38,.67},side*.52,.21,z-.13,accent)
+        end
+        shape('Eye',{.18,.18,.13},side*.37,height+1.12,-1.56,rgb(16,23,37))
+        if kind=='horse' or kind=='fox' or kind=='cat' then
+            wedge(pet,'Ear',Vector3.new(.26,.45,.34),accent,
+                CFrame.new(side*.4,height+1.56,-1.05)*CFrame.Angles(0,0,-side*.24),MAT)
+        end
+        if kind=='bird' or kind=='drake' then
+            for feather=1,3 do
+                wedge(pet,'Wing Feather',Vector3.new(.53,1.45,.86),feather==1 and body or accent,
+                    CFrame.new(side*(.83+feather*.37),height+.24+feather*.22,.35)
+                    *CFrame.Angles(0,side*.29,side*.64),MAT)
+            end
+        elseif kind=='elephant' then
+            shape('Ear',{.63,.97,.29},side*.7,height+.93,-.87,accent)
+        elseif kind=='cat' then
+            wedge(pet,'Fang',Vector3.new(.16,.38,.2),accent,
+                CFrame.new(side*.28,height+.55,-1.7)*CFrame.Angles(0,0,math.pi),MAT)
+        end
+    end
+    if kind=='horse' then
+        wedge(pet,'Horn',Vector3.new(.31,.83,.31),accent,
+            CFrame.new(0,height+1.73,-1.45)*CFrame.Angles(-.35,0,0),MAT)
+    elseif kind=='squid' or kind=='elephant' then
+        local count=kind=='squid' and 4 or 1
+        for i=1,count do
+            local x=(i-(count+1)*.5)*.23
+            shape('Trunk',{.23,1.05,.27},x,height+.35,-1.58,accent,-.3)
+            shape('Trunk Tip',{.25,.33,.28},x,height-.03,-1.8,accent)
+        end
+    elseif kind=='robot' then
+        shape('Antenna',{.15,.68,.15},0,height+1.65,-1.13,accent)
+        shape('Status Light',{.45,.2,.16},0,height+1.72,-1.19,accent)
+    end
+    shape('Tail',{.38,kind=='fox' and 1.5 or 1.05,.44},0,height+.16,1.35,accent,.84)
+    pet:SetAttribute('SAE_LOCAL_PET_FALLBACK',true)
+    return finalize(pet,root)
+end
+
 local function buildModel(cat,name)
     if cat=='Star' and name=='Star' then local m=star(); fit(m,7.5); return m,false end
     if name=="Ben's Treadmill" then return customTreadmill(name,false),false end
@@ -7024,7 +7099,9 @@ local function buildModel(cat,name)
         end
         local m=clone(findPetModel(name),name)
         if m then fit(m,16); return m,true end
-        return nil,false
+        m=buildFallbackPet(name)
+        if m then fit(m,16) end
+        return m,false
     end
     local m=clone(source(cat,name),name)
     if m then fit(m,cat=='Eggs' and 10.5 or 7.5); return m,true end
@@ -8043,8 +8120,8 @@ spawnTool=function(cat,name,restoreId,silent)
     end
     local isTreadmill=m:GetAttribute('SAE_TREADMILL')
     local image=iconCache[cat..'|'..name]
-    if isTreadmill and not image then
-        -- Inventory slots can read the icon as soon as the Tool is added.
+    if not image then
+        -- Roblox reads the icon from this Tool when it creates its Backpack slot.
         local ok,asset=pcall(itemImage,cat,name)
         if ok then image=asset end
     end
@@ -8094,15 +8171,21 @@ spawnTool=function(cat,name,restoreId,silent)
     SavedInventory[id]={category=cat,name=name}
     if not image then
         task.defer(function()
-            local ok,asset=pcall(itemImage,cat,name)
-            if ok and asset and t.Parent then
-                t.TextureId=asset
-                t:SetAttribute('SAE_EXACT_REFERENCE_ICON',asset)
+            for _=1,3 do
+                task.wait(3.1)
+                if not t.Parent then return end
+                local ok,asset=pcall(itemImage,cat,name)
+                if ok and asset and t.Parent then
+                    t.TextureId=asset
+                    t:SetAttribute('SAE_EXACT_REFERENCE_ICON',asset)
+                    return
+                end
             end
         end)
     end
     if not silent then showInventoryToast(name) end
     return true,(isTreadmill and 'Custom 3D treadmill') or (cat=='Eggs' and '3D reference model')
+        or (m:GetAttribute('SAE_LOCAL_PET_FALLBACK') and 'Local preview model')
         or (exact and 'Exact loaded 3D model' or 'True 3D reference build')
 end
 
@@ -8117,7 +8200,7 @@ gui.Destroying:Connect(function()
     table.clear(preparedModels)
 end)
 local StarterGui=game:GetService('StarterGui')
-pcall(function()StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack,false)end)
+pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack,true) end)
 local launcher=button(gui,'ITEMS',UDim2.new(0,12,.5,-20),UDim2.fromOffset(74,38))
 local win=Instance.new('Frame')win.AnchorPoint=Vector2.new(.5,.5)win.Size=UDim2.fromOffset(410,350)win.Position=UDim2.fromScale(.5,.5)win.BackgroundColor3=C.bg win.BorderSizePixel=0 win.Visible=false win.Parent=gui corner(win,13)stroke(win,.1)local winScale=Instance.new('UIScale')winScale.Scale=.575 winScale.Parent=win
 local head=Instance.new('Frame')head.Size=UDim2.new(1,0,0,62)head.BackgroundColor3=C.head head.BorderSizePixel=0 head.Parent=win corner(head,13)
@@ -8261,9 +8344,11 @@ local function giftImages(category,product)
         local function valid(raw)
             return type(raw)=='string' and #raw==entry.byteLength and raw:sub(1,8)==GiftPngSignature
         end
+        -- The blob name keeps each asset's disk cache separate across releases.
+        local fileName='SAE_Item_'..entry.path:match('([^/]+)$')
         local raw=nil
         if type(readfile)=='function' then
-            local cached,value=pcall(readfile,entry.fileName)
+            local cached,value=pcall(readfile,fileName)
             if cached and valid(value) then raw=value end
         end
         if not raw then
@@ -8275,9 +8360,9 @@ local function giftImages(category,product)
                 if attempt<2 then task.wait(.25) end
             end
             assert(valid(raw),'Could not download PNG artwork: '..key)
-            writefile(entry.fileName,raw)
+            writefile(fileName,raw)
         end
-        local asset=register(entry.fileName)
+        local asset=register(fileName)
         assert(type(asset)=='string' and asset~='','Could not register PNG artwork: '..key)
         return asset
     end)
@@ -9714,10 +9799,6 @@ end
 -- Integrated from FinalFix.lua so Main.lua alone includes the requested panel +15% and Star visibility fixes.
 (function()
 local Players=game:GetService('Players')
-local ReplicatedStorage=game:GetService('ReplicatedStorage')
-local StarterGui=game:GetService('StarterGui')
-local StarterPack=game:GetService('StarterPack')
-local Lighting=game:GetService('Lighting')
 
 local player=Players.LocalPlayer
 if not player then return end
@@ -9743,200 +9824,23 @@ local VALID={
     ['Star']=true,
 }
 
-local function norm(s)
-    return string.lower(tostring(s or '')):gsub('[^%w]','')
-end
-
-local function usableImage(v)
-    if type(v)~='string' or v=='' then return nil end
-    if v:match('^rbxassetid://') or v:match('^rbxthumb://') or v:match('^rbxasset://') or v:match('^http') or v:match('^https') then
-        return v
-    end
-    return nil
-end
-
-local iconCache={}
-
-local function objectNames(obj)
-    local out={norm(obj and obj.Name)}
-    local p=obj and obj.Parent
-    for _=1,3 do
-        if not p then break end
-        out[#out+1]=norm(p.Name)
-        p=p.Parent
-    end
-    return out
-end
-
-local function containsExactName(obj,want)
-    for _,n in ipairs(objectNames(obj)) do
-        if n==want then return true end
-    end
-    return false
-end
-
-local function nearbyExactText(obj,want)
-    local parent=obj and obj.Parent
-    if not parent then return false end
-    local checked=0
-    for _,d in ipairs(parent:GetDescendants()) do
-        if d:IsA('TextLabel') or d:IsA('TextButton') then
-            checked=checked+1
-            if norm(d.Text)==want then return true end
-            if checked>=80 then break end
-        end
-    end
-    return false
-end
-
-local function readImage(obj)
-    if obj:IsA('ImageLabel') or obj:IsA('ImageButton') then
-        return usableImage(obj.Image)
-    elseif obj:IsA('Decal') or obj:IsA('Texture') then
-        return usableImage(obj.Texture)
-    elseif obj:IsA('Tool') then
-        return usableImage(obj.TextureId)
-    end
-    return nil
-end
-
 local function exactIcon(name)
     local shared=((getgenv and getgenv()) or _G).SAE_ITEM_ICON_RESOLVER
-    if type(shared)=='function' then
-        local image=shared(name)
-        if image then return image end
-    end
-    if iconCache[name] then
-        return iconCache[name]
-    end
-
-    local want=norm(name)
-    local best,bestScore=nil,-1
-    local roots={playerGui,StarterGui,ReplicatedStorage,StarterPack,Lighting,workspace}
-
-    for rootIndex,root in ipairs(roots) do
-        local ok,list=pcall(function() return root:GetDescendants() end)
-        if ok and list then
-            for i,obj in ipairs(list) do
-                local image=readImage(obj)
-                if image then
-                    local score=-1
-                    if obj:IsA('Tool') and norm(obj.Name)==want then
-                        score=150
-                    elseif containsExactName(obj,want) then
-                        score=130
-                    elseif nearbyExactText(obj,want) then
-                        score=145
-                    end
-
-                    -- Prefer actual game UI images over world texture maps when scores tie.
-                    if score>=0 then
-                        if rootIndex<=2 then score=score+20 end
-                        if obj:IsA('ImageLabel') or obj:IsA('ImageButton') then score=score+10 end
-                        if score>bestScore then
-                            best=image
-                            bestScore=score
-                        end
-                    end
-                end
-                if i%3500==0 then task.wait() end
-            end
-        end
-    end
-
-    -- Last exact fallback: an exact-named replicated object may expose its icon as an attribute.
-    if not best then
-        for _,root in ipairs({ReplicatedStorage,StarterPack,workspace}) do
-            local ok,list=pcall(function() return root:GetDescendants() end)
-            if ok and list then
-                for i,obj in ipairs(list) do
-                    if norm(obj.Name)==want then
-                        for _,attr in ipairs({'Icon','IconId','Image','ImageId','Thumbnail','ThumbnailId','TextureId'}) do
-                            local okAttr,value=pcall(function() return obj:GetAttribute(attr) end)
-                            local image=okAttr and usableImage(value) or nil
-                            if image then best=image break end
-                        end
-                        if best then break end
-                    end
-                    if i%3500==0 then task.wait() end
-                end
-            end
-            if best then break end
-        end
-    end
-
-    if best then iconCache[name]=best end
-    return best
+    if type(shared)~='function' then return nil end
+    local ok,image=pcall(shared,name)
+    if ok and type(image)=='string' and image~='' then return image end
 end
 
-local function findToolLabelContainer(root,name)
-    local want=norm(name)
-    local ok,list=pcall(function() return root:GetDescendants() end)
-    if not ok or not list then return nil end
-    for i,obj in ipairs(list) do
-        if obj:IsA('TextLabel') or obj:IsA('TextButton') then
-            if norm(obj.Text)==want then
-                return obj.Parent
-            end
-        end
-        if i%3000==0 then task.wait() end
-    end
-    return nil
-end
-
-local function patchVisibleHotbar(name,image)
-    if not image then return end
-    local holder=findToolLabelContainer(playerGui,name)
-    if not holder then return end
-
-    local p=holder
-    local hotbarLike=false
-    for _=1,5 do
-        if not p then break end
-        local n=norm(p.Name)
-        if n:find('hotbar',1,true) or n:find('backpack',1,true) or n:find('toolbar',1,true) or n:find('slot',1,true) then
-            hotbarLike=true
-            break
-        end
-        p=p.Parent
-    end
-    if not hotbarLike then return end
-
-    local fallback=nil
-    for _,d in ipairs(holder:GetDescendants()) do
-        if d:IsA('ImageLabel') or d:IsA('ImageButton') then
-            local dn=norm(d.Name)
-            if dn:find('icon',1,true) or dn:find('thumbnail',1,true) or dn=='itemimage' or dn=='image' then
-                d.ImageRectOffset=Vector2.zero
-                d.ImageRectSize=Vector2.zero
-                d.Image=image
-                return
-            end
-            if not fallback and (d.Image=='' or d.Image=='rbxassetid://0') then fallback=d end
-        end
-    end
-    if fallback then
-        fallback.ImageRectOffset=Vector2.zero
-        fallback.ImageRectSize=Vector2.zero
-        fallback.Image=image
-    end
-end
-
-local patchedToolImages=setmetatable({},{__mode='k'})
 local function applyIcon(tool)
-    if not tool or not tool:IsA('Tool') or not VALID[tool.Name] then return end
-    local current=tool:GetAttribute('SAE_EXACT_REFERENCE_ICON') or usableImage(tool.TextureId)
-    local image=current or exactIcon(tool.Name)
-    if image and patchedToolImages[tool]==image and tool.TextureId==image then return end
-    if image then patchedToolImages[tool]=image end
-    if image and tool.TextureId~=image then
-        pcall(function() tool.TextureId=image end)
-    end
-    if image then
-        task.defer(function()
-            task.wait(.08)
-            patchVisibleHotbar(tool.Name,image)
-        end)
+    if not tool or not tool:IsA('Tool') or not tool.Parent then return end
+    if not tool:GetAttribute('SAE_V7_TOOL') then return end
+    local name=tool:GetAttribute('SAE_INVENTORY_NAME') or tool.Name
+    if not VALID[name] then return end
+
+    local image=exactIcon(name)
+    if image and tool.Parent then
+        if tool.TextureId~=image then tool.TextureId=image end
+        tool:SetAttribute('SAE_EXACT_REFERENCE_ICON',image)
     end
 end
 
@@ -9969,7 +9873,8 @@ local function showStar(tool)
     if not handle or not handle:IsA('BasePart') then return end
     clearStarPatch(tool)
 
-    local image=usableImage(tool.TextureId) or exactIcon('Star')
+    local image=exactIcon('Star')
+    if not image and tool.TextureId~='' then image=tool.TextureId end
     if not image then
         warn('[SAE] Star is equipped but no exact replicated Star image was available.')
         return
@@ -10085,158 +9990,4 @@ task.spawn(function()
     end
 end)
 end)();
-
--- Integrated from FinalExactIcons.lua so Main.lua alone installs the exact supplied egg/pet/Star hotbar renders.
-(function()
-local Players=game:GetService('Players')
-local P=Players.LocalPlayer
-if not P then return end
-local PG=P:FindFirstChildOfClass('PlayerGui') or P:WaitForChild('PlayerGui',10)
-local BP=P:FindFirstChildOfClass('Backpack') or P:WaitForChild('Backpack',10)
-if not PG or not BP then return end
-
-local IMAGE_KEY={
-    ["Ben's Treadmill"]='ben-treadmill',
-    ["Brocodile's Treadmill"]='brockodile-treadmill',
-    ['Unicorn Egg']='unicorn_egg',
-    ['Unicorn']='unicorn_pet',
-    ['Kitsune Egg']='kitsune_egg',
-    ['Kitsune']='kitsune_pet',
-    ['Night Flame Egg']='night_flame_egg',
-    ['Night Flame']='night_flame_pet',
-    ['Archangel Egg']='archangel_egg',
-    ['Archangel']='archangel_pet',
-    ['World Burner Egg']='world_burner_egg',
-    ['World Burner']='world_burner_pet',
-    ['Aetheron Egg']='aetheron_egg',
-    ['Aetheron']='aetheron_pet',
-    ['Cthulhu Egg']='cthulhu_egg',
-    ['Cthulhu']='cthulhu_pet',
-    ['Luminous Cthulhu Egg']='luminous_cthulhu_egg',
-    ['Luminous Cthulhu']='luminous_cthulhu_pet',
-    ['Sabertooth Egg']='sabertooth_egg',
-    ['Sabertooth']='sabertooth_pet',
-    ['Skeletal Sabertooth Egg']='skeletal_sabertooth_egg',
-    ['Skeletal Sabertooth']='skeletal_sabertooth_pet',
-    ['Octophant Egg']='octophant_egg',
-    ['Octophant']='octophant_pet',
-    ['Mecha Scrambler Egg']='mecha_scrambler_egg',
-    ['Mecha Scrambler']='mecha_scrambler_pet',
-    ['Star']='star',
-}
-
-local function exactAsset(name)
-    local resolver=((getgenv and getgenv()) or _G).SAE_ITEM_ICON_RESOLVER
-    if type(resolver)~='function' then return nil end
-    return resolver(name)
-end
-
-local function norm(s)
-    return tostring(s or ''):lower():gsub('[^%w]','')
-end
-
--- Patch the game's visible hotbar image too, not only Tool.TextureId.
-local function patchVisibleSlot(name,asset)
-    if not asset or not PG then return end
-    local want=norm(name)
-    for _,obj in ipairs(PG:GetDescendants()) do
-        if (obj:IsA('TextLabel') or obj:IsA('TextButton')) and norm(obj.Text)==want then
-            local holder=obj.Parent
-            local ancestor=holder
-            local hotbar=false
-            for _=1,6 do
-                if not ancestor then break end
-                local n=norm(ancestor.Name)
-                if n:find('hotbar',1,true) or n:find('backpack',1,true)
-                    or n:find('inventory',1,true) or n:find('toolbar',1,true)
-                    or n:find('slot',1,true) then hotbar=true break end
-                ancestor=ancestor.Parent
-            end
-            if hotbar and holder then
-                for depth=1,2 do
-                    for _,image in ipairs(holder:GetDescendants()) do
-                        if image:IsA('ImageLabel') or image:IsA('ImageButton') then
-                            local n=norm(image.Name)
-                            if n:find('icon',1,true) or n:find('thumbnail',1,true) or n=='itemimage' or n=='image' then
-                                image.ImageRectOffset=Vector2.zero
-                                image.ImageRectSize=Vector2.zero
-                                image.Image=asset
-                                return
-                            end
-                        end
-                    end
-                    holder=holder.Parent
-                    if not holder then break end
-                end
-            end
-        end
-    end
-end
-
-local function applyExact(tool)
-    if not tool or not tool:IsA('Tool') then return end
-    if not IMAGE_KEY[tool.Name] then return end
-
-    local asset=exactAsset(tool.Name)
-    if not asset then return end
-    if tool.TextureId==asset and tool:GetAttribute('SAE_EXACT_ICON_BOUND') then return end
-    tool:SetAttribute('SAE_EXACT_ICON_BOUND',true)
-
-    pcall(function()
-        tool.TextureId=asset
-        tool:SetAttribute('SAE_EXACT_REFERENCE_ICON',asset)
-    end)
-
-    task.defer(function()
-        task.wait(.1)
-        patchVisibleSlot(tool.Name,asset)
-    end)
-end
-
-local function bind(container)
-    if not container then return end
-    container.ChildAdded:Connect(function(child)
-        if child:IsA('Tool') and IMAGE_KEY[child.Name] then
-            task.defer(function()
-                task.wait(.05)
-                applyExact(child)
-            end)
-        end
-    end)
-    for _,child in ipairs(container:GetChildren()) do
-        if child:IsA('Tool') and IMAGE_KEY[child.Name] then
-            applyExact(child)
-        end
-    end
-end
-
-P.ChildAdded:Connect(function(child)
-    if child:IsA('Backpack') then BP=child;bind(child) end
-end)
-bind(BP)
-bind(P.Character)
-P.CharacterAdded:Connect(function(char)
-    task.wait(.1)
-    bind(char)
-end)
-
--- Replacement layers can swap Tools for a short period after spawning/equipping.
--- Reapply the exact reference after those replacements finish.
-task.spawn(function()
-    for _=1,24 do
-        task.wait(.25)
-        for _,holder in ipairs({BP,P.Character}) do
-            if holder then
-                for _,tool in ipairs(holder:GetChildren()) do
-                    if tool:IsA('Tool') and IMAGE_KEY[tool.Name] then
-                        applyExact(tool)
-                    end
-                end
-            end
-        end
-    end
-end)
-
-print('[SAE] Exact supplied hotbar references installed for all eggs, pets and Star.')
-end)()
 
