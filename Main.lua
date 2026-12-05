@@ -7077,6 +7077,100 @@ local function findPetModel(name)
     return tryCandidates()
 end
 
+-- Restore V6's representation support without changing pet geometry. Some sources
+-- store the catalog name on a child tag, an Accessory, or a single visual part.
+local function findLegacyPetModel(name)
+    local want={}
+    for _,alias in ipairs(Aliases[name] or {name}) do want[norm(alias)]=true end
+    local function matches(value)
+        local key=norm(value)
+        if want[key] then return true end
+        key=key:gsub('^preview',''):gsub('^pet','')
+        key=key:gsub('preview$',''):gsub('petmodel$',''):gsub('pet$',''):gsub('model$',''):gsub('rig$','')
+        return want[key]==true
+    end
+    local function identifyingSignal(o)
+        if matches(o.Name) then return 30 end
+        if o:IsA('StringValue') and matches(o.Value) then return 20 end
+        for _,field in ipairs({'PetName','DisplayName','ItemName','Name','Title','Id','ID'}) do
+            if matches(o:GetAttribute(field)) then return 25 end
+        end
+        return nil
+    end
+    local function eligible(o,root)
+        if not o or o:IsDescendantOf(Placed) or (P.Character and o:IsDescendantOf(P.Character)) then
+            return false
+        end
+        local ancestor=o
+        while ancestor and ancestor~=root do
+            local key=norm(ancestor.Name)
+            local itemType=norm(ancestor:GetAttribute('ItemType'))
+            if key=='eggs' or key:match('egg$') or key:match('eggmodel$') or itemType=='egg' then return false end
+            if ancestor:GetAttribute('SAE_V7_TOOL') then return false end
+            ancestor=ancestor.Parent
+        end
+        return ancestor==root
+    end
+    local function visualContainer(o,root)
+        local partCandidate=o:IsA('BasePart') and o or nil
+        local depth=0
+        while o and o~=root and depth<8 do
+            if o:IsA('Model') or o:IsA('Accessory') or o:IsA('Tool') then return o end
+            if o:IsA('BasePart') then partCandidate=o end
+            o=o.Parent
+            depth+=1
+        end
+        return partCandidate
+    end
+    local function copyVisual(o)
+        if o:IsA('Model') or o:IsA('Tool') then return clone(o,name) end
+        local ok,copy=pcall(function() return o:Clone() end)
+        if not ok or not copy then return nil end
+        local wrapper=Instance.new('Model')
+        if copy:IsA('Accessory') then
+            for _,child in ipairs(copy:GetChildren()) do child.Parent=wrapper end
+            copy:Destroy()
+        else
+            copy.Parent=wrapper
+        end
+        local model=clone(wrapper,name)
+        wrapper:Destroy()
+        return model
+    end
+
+    local candidates={}
+    for _,root in ipairs({RS,game:GetService('Lighting'),game:GetService('StarterPack'),workspace}) do
+        for i,o in ipairs(root:GetDescendants()) do
+            if not (o:IsA('GuiObject') or o:IsA('Decal') or o:IsA('Texture')) then
+                local rank=identifyingSignal(o)
+                if rank and eligible(o,root) then
+                    local visual=visualContainer(o,root)
+                    if visual and visual.Archivable and eligible(visual,root)
+                        and (visual:IsA('BasePart') or visual:FindFirstChildWhichIsA('BasePart',true)) then
+                        if root==RS then rank+=50 end
+                        if matches(visual.Name) then rank+=40 end
+                        if visual:IsA('Model') then rank+=10 end
+                        candidates[visual]=math.max(candidates[visual] or 0,rank)
+                    end
+                end
+            end
+            if i%1500==0 then task.wait() end
+        end
+    end
+    local ordered={}
+    for object,rank in pairs(candidates) do
+        table.insert(ordered,{object=object,rank=rank,path=object:GetFullName()})
+    end
+    table.sort(ordered,function(a,b)
+        if a.rank~=b.rank then return a.rank>b.rank end
+        return a.path<b.path
+    end)
+    for _,entry in ipairs(ordered) do
+        local model=copyVisual(entry.object)
+        if model then return model end
+    end
+end
+
 local function buildModel(cat,name)
     if cat=='Star' and name=='Star' then local m=star(); fit(m,7.5); return m,false end
     if name=="Ben's Treadmill" then return customTreadmill(name,false),false end
@@ -7093,6 +7187,7 @@ local function buildModel(cat,name)
             return m,false
         end
         local m=findPetModel(name)
+        if not m and name~='Aetheron' then m=findLegacyPetModel(name) end
         if m then fit(m,16); return m,true end
         return nil,false
     end
